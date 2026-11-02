@@ -55,9 +55,7 @@ export function LoginScreen({ onLogin }) {
               />
             </div>
 
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-              Login
-            </h1>
+
             <p className="text-sm text-slate-500 mt-2 font-medium">
               Sign in to your CMS
             </p>
