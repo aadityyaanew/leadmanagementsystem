@@ -1,20 +1,5 @@
 "use client";
 
-/**
- * @file useAuth.js
- * Centralized authentication hook for client components.
- *
- * Architecture:
- * - Reads session from the lms_session cookie (set by login API).
- * - Falls back to localStorage for backward compat with useLeads hook.
- * - Provides login/logout helpers that update both storage mechanisms.
- * - Single source of truth for auth state in the CRM/Admin UIs.
- *
- * The existing useLeads hook still manages leads state and its own auth
- * state independently. This hook wraps the same storage keys so both
- * are always in sync.
- */
-
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { ROLE_PERMISSIONS, getRoleLabel, getRoleBadgeClass } from "@/lib/auth";
 
@@ -76,7 +61,9 @@ export function useAuth() {
     return () => { mounted = false; };
   }, []);
 
-  const login = useCallback((sessionData, roleKey) => {
+  const login = useCallback((arg1, arg2) => {
+    const sessionData = typeof arg1 === "object" && arg1 !== null ? arg1 : (arg2 || {});
+    const roleKey = typeof arg1 === "string" ? arg1 : (arg2 || sessionData?.roleKey || "COUNSELLOR");
     // sessionData: the user object from the API response
     const fullSession = { ...sessionData, roleKey };
     setSession(fullSession);

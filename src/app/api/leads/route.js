@@ -227,16 +227,31 @@ export async function POST(request) {
       return NextResponse.json({ success: false, error: "Lead name is required" }, { status: 400 });
     }
 
-    // Determine target unit
+    // Determine target unit & enforce role-based punch boundaries
     let targetUnit = lead.center || lead.unit_id;
-    if (!targetUnit && session?.role === "UnitHead") {
-      targetUnit = session.unit_id;
-    }
-
-    // If Counsellor is creating lead, force assigned counsellor to themselves
     let manualCounsellor = lead.counsellor;
+
+    // Requirement: Counselor can only punch the lead for him
     if (session?.role === "Counsellor") {
       manualCounsellor = session.name;
+      if (session.unit_id || session.unit_name) {
+        targetUnit = session.unit_id || session.unit_name;
+      }
+    }
+
+    // Requirement: Unit Head can only punch lead in his own unit only
+    if (session?.role === "UnitHead") {
+      targetUnit = session.unit_id || session.unit_name;
+      // If a counsellor is selected, ensure they belong to this Unit Head's unit
+      if (lead.counsellor) {
+        const { counsellorNames } = await getUnitHeadScope(db, session.id, session.unit_id);
+        if (!counsellorNames.includes(lead.counsellor)) {
+          return NextResponse.json({
+            success: false,
+            error: "You can only assign counsellors within your own unit."
+          }, { status: 403 });
+        }
+      }
     }
 
     const result = await distributeSingleLead({

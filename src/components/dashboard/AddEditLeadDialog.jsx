@@ -1,18 +1,22 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import {
   AlertTriangle,
   User,
   Phone,
   Mail,
   MapPin,
+  Lock,
+  Building2,
+  UserCheck,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Badge } from "@/components/ui/Badge";
+import { useAuth } from "@/hooks/useAuth";
 import {
   COLLEGES,
   COURSES,
@@ -31,13 +35,23 @@ export function AddEditLeadDialog({
   checkDuplicate,
   currentRoleKey = "ADMIN",
 }) {
+  const { session, userRoleKey: authRoleKey } = useAuth();
+  const effectiveRole = currentRoleKey || authRoleKey || (session?.role === "Admin" ? "ADMIN" : session?.role === "UnitHead" ? "UNIT_HEAD" : "COUNSELLOR");
+
+  const isCounsellor = effectiveRole === "COUNSELLOR" || session?.role === "Counsellor";
+  const isUnitHead = effectiveRole === "UNIT_HEAD" || session?.role === "UnitHead";
+  const isAdmin = effectiveRole === "ADMIN" || session?.role === "Admin";
+
   const [options, setOptions] = useState({
     colleges: [],
     courses: [],
     rawCourses: [],
     rawColleges: [],
     units: [],
+    rawUnits: [],
     counsellors: [],
+    rawCounsellors: [],
+    sources: LEAD_SOURCES,
   });
 
   const [formData, setFormData] = useState({
@@ -71,7 +85,10 @@ export function AddEditLeadDialog({
             rawCourses: data.rawCourses || [],
             rawColleges: data.rawColleges || [],
             units: data.units || [],
+            rawUnits: data.rawUnits || [],
             counsellors: data.counsellors || [],
+            rawCounsellors: data.rawCounsellors || [],
+            sources: data.sources && data.sources.length > 0 ? data.sources : LEAD_SOURCES,
           });
         }
       })
@@ -82,7 +99,7 @@ export function AddEditLeadDialog({
   }, [open]);
 
   // Available courses filtered by selected college if college is selected
-  const availableCourses = React.useMemo(() => {
+  const availableCourses = useMemo(() => {
     if (!formData.college) return options.courses;
     const selectedCol = options.rawColleges.find((c) => c.name === formData.college);
     if (!selectedCol) return options.courses;
@@ -92,9 +109,29 @@ export function AddEditLeadDialog({
     return matched.length > 0 ? matched.map((c) => c.name) : options.courses;
   }, [formData.college, options]);
 
+  // Unit Head can only punch leads for counsellors in their own unit
+  const availableCounsellors = useMemo(() => {
+    if (isUnitHead && session?.unit_id) {
+      const filtered = options.rawCounsellors.filter(
+        (c) => Number(c.unit_id) === Number(session.unit_id)
+      );
+      return filtered.length > 0 ? filtered.map((c) => c.name) : options.counsellors;
+    }
+    return options.counsellors;
+  }, [isUnitHead, session, options]);
+
+  // Unit options: Unit Head can only punch lead in their own unit only
+  const availableUnits = useMemo(() => {
+    if (isUnitHead && session?.unit_name) {
+      return [session.unit_name];
+    }
+    return options.units;
+  }, [isUnitHead, session, options]);
+
   // Initialize form when editing or opening
-  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => {
+    const defaultSource = (options.sources && options.sources[0]) || LEAD_SOURCES[0];
+
     if (editingLead) {
       setFormData({
         name: editingLead.name || "",
@@ -102,10 +139,10 @@ export function AddEditLeadDialog({
         email: editingLead.email || "",
         college: editingLead.college || "",
         course: editingLead.course || "",
-        center: editingLead.center || "",
-        counsellor: editingLead.counsellor || "",
+        center: editingLead.center || (isUnitHead ? session?.unit_name : isCounsellor ? session?.unit_name : "") || "",
+        counsellor: editingLead.counsellor || (isCounsellor ? session?.name : "") || "",
         status: editingLead.status || "New Lead",
-        source: editingLead.source || LEAD_SOURCES[0],
+        source: editingLead.source || defaultSource,
         city: editingLead.city || "New Delhi",
         notesText: "",
       });
@@ -117,17 +154,17 @@ export function AddEditLeadDialog({
         email: "",
         college: "",
         course: "",
-        center: "",
-        counsellor: "",
+        center: (isUnitHead ? session?.unit_name : isCounsellor ? session?.unit_name : "") || "",
+        counsellor: isCounsellor ? (session?.name || "") : "",
         status: "New Lead",
-        source: LEAD_SOURCES[0],
+        source: defaultSource,
         city: "New Delhi",
         notesText: "",
       });
       setDuplicateMatch(null);
     }
     setErrors({});
-  }, [editingLead, open]);
+  }, [editingLead, open, isCounsellor, isUnitHead, session, options.sources]);
 
   // Real-time duplicate check when mobile or email changes
   useEffect(() => {
@@ -173,14 +210,27 @@ export function AddEditLeadDialog({
       return;
     }
 
+    // Role-enforced fields: Counselor punches for themselves; Unit Head punches in their unit
+    let enforcedCounsellor = formData.counsellor;
+    let enforcedCenter = formData.center;
+
+    if (isCounsellor) {
+      enforcedCounsellor = session?.name || formData.counsellor;
+      enforcedCenter = session?.unit_name || formData.center;
+    } else if (isUnitHead) {
+      enforcedCenter = session?.unit_name || formData.center;
+    }
+
     const payload = {
       ...formData,
+      counsellor: enforcedCounsellor,
+      center: enforcedCenter,
       ...(formData.notesText.trim()
         ? {
             notes: [
               {
                 id: "note-" + Date.now(),
-                author: formData.counsellor || "Compare Degree Admissions Desk",
+                author: enforcedCounsellor || session?.name || "Compare Degree Admissions Desk",
                 date: new Date().toISOString(),
                 text: formData.notesText.trim(),
               },
@@ -212,6 +262,10 @@ export function AddEditLeadDialog({
           <DialogDescription>
             {isEditing
               ? "Update candidate information, assigned counsellor, center, and admission status."
+              : isCounsellor
+              ? `Punch lead directly for yourself (${session?.name || "Counsellor"}). Record will be linked to your portfolio.`
+              : isUnitHead
+              ? `Punch lead for your unit (${session?.unit_name || "Unit"}).`
               : "Register an authentic student inquiry. System will automatically check for matching records."}
           </DialogDescription>
         </DialogHeader>
@@ -245,6 +299,52 @@ export function AddEditLeadDialog({
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
+          {/* Counsellor Scoped Info Card */}
+          {isCounsellor && (
+            <div className="p-3.5 bg-blue-50/80 rounded-xl border border-blue-200/80 flex items-center justify-between gap-3 text-xs">
+              <div className="flex items-center gap-2.5">
+                <div className="h-8 w-8 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-xs flex-shrink-0">
+                  <UserCheck className="h-4 w-4" />
+                </div>
+                <div>
+                  <div className="font-bold text-blue-950 flex items-center gap-1.5">
+                    <span>Assigned to You: {session?.name || "Counsellor"}</span>
+                    <Badge variant="secondary" className="text-[10px] bg-blue-100 text-blue-800 border-blue-200">
+                      Locked to You
+                    </Badge>
+                  </div>
+                  <p className="text-[11px] text-blue-800">
+                    {session?.unit_name ? `Unit: ${session.unit_name} · ` : ""}This lead will be directly punched into your counsellor portfolio.
+                  </p>
+                </div>
+              </div>
+              <Lock className="h-4 w-4 text-blue-400 flex-shrink-0" />
+            </div>
+          )}
+
+          {/* Unit Head Scoped Info Card */}
+          {isUnitHead && (
+            <div className="p-3.5 bg-purple-50/80 rounded-xl border border-purple-200/80 flex items-center justify-between gap-3 text-xs">
+              <div className="flex items-center gap-2.5">
+                <div className="h-8 w-8 rounded-lg bg-purple-600 text-white flex items-center justify-center font-bold text-xs flex-shrink-0">
+                  <Building2 className="h-4 w-4" />
+                </div>
+                <div>
+                  <div className="font-bold text-purple-950 flex items-center gap-1.5">
+                    <span>Unit Restricted: {session?.unit_name || "Your Unit"}</span>
+                    <Badge variant="secondary" className="text-[10px] bg-purple-100 text-purple-800 border-purple-200">
+                      Own Unit Only
+                    </Badge>
+                  </div>
+                  <p className="text-[11px] text-purple-800">
+                    You can only punch leads into your unit. Only counsellors within your unit are available to assign.
+                  </p>
+                </div>
+              </div>
+              <Lock className="h-4 w-4 text-purple-400 flex-shrink-0" />
+            </div>
+          )}
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Student Name */}
             <div>
@@ -320,7 +420,6 @@ export function AddEditLeadDialog({
                 value={formData.college}
                 onChange={(e) => {
                   handleChange("college", e.target.value);
-                  // Reset course if selected course does not belong to new college
                   handleChange("course", "");
                 }}
               >
@@ -357,54 +456,71 @@ export function AddEditLeadDialog({
               </Select>
             </div>
 
-            {/* Center */}
-            {currentRoleKey !== "COUNSELLOR" && (
+            {/* Center / Unit */}
+            {!isCounsellor && (
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Unit Name
+                  Unit Name {isUnitHead && <span className="text-purple-600 font-normal">(Locked to your unit)</span>}
                 </label>
-                <Select
-                  value={formData.center}
-                  onChange={(e) => handleChange("center", e.target.value)}
-                >
-                  <option value="">-- Select Unit --</option>
-                  {options.units.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                  {options.units.length === 0 && (
-                    <option value="" disabled>No units in database</option>
-                  )}
-                </Select>
+                {isUnitHead ? (
+                  <div className="relative">
+                    <Select
+                      value={formData.center || session?.unit_name || ""}
+                      onChange={(e) => handleChange("center", e.target.value)}
+                      disabled={true}
+                    >
+                      <option value={session?.unit_name || formData.center}>
+                        {session?.unit_name || formData.center || "Your Unit"}
+                      </option>
+                    </Select>
+                    <div className="absolute right-8 top-1/2 -translate-y-1/2 pointer-events-none">
+                      <Lock className="h-3.5 w-3.5 text-slate-400" />
+                    </div>
+                  </div>
+                ) : (
+                  <Select
+                    value={formData.center}
+                    onChange={(e) => handleChange("center", e.target.value)}
+                  >
+                    <option value="">-- Select Unit --</option>
+                    {availableUnits.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                    {availableUnits.length === 0 && (
+                      <option value="" disabled>No units in database</option>
+                    )}
+                  </Select>
+                )}
               </div>
             )}
 
             {/* Counsellor */}
-            {currentRoleKey !== "COUNSELLOR" && (
+            {!isCounsellor && (
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Assigned Counsellor
+                  Assigned Counsellor {isUnitHead && <span className="text-purple-600 font-normal">(Within your unit only)</span>}
                 </label>
                 <Select
                   value={formData.counsellor}
                   onChange={(e) => handleChange("counsellor", e.target.value)}
                 >
                   <option value="">-- Select Counsellor --</option>
-                  {options.counsellors.map((c) => (
+                  {availableCounsellors.map((c) => (
                     <option key={c} value={c}>
                       {c}
                     </option>
                   ))}
-                  {options.counsellors.length === 0 && (
-                    <option value="" disabled>No counsellors in database</option>
+                  {availableCounsellors.length === 0 && (
+                    <option value="" disabled>No counsellors available</option>
                   )}
                 </Select>
               </div>
             )}
 
             {/* Lead Status */}
-            {currentRoleKey !== "COUNSELLOR" && (
+            {!isCounsellor && (
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Lead Status
@@ -413,7 +529,7 @@ export function AddEditLeadDialog({
                   value={formData.status}
                   onChange={(e) => handleChange("status", e.target.value)}
                 >
-                  {Object.values(LEAD_STATUSES).filter(s => !(s.adminOnly && currentRoleKey === "COUNSELLOR")).map((status) => (
+                  {Object.values(LEAD_STATUSES).filter(s => !s.adminOnly).map((status) => (
                     <option key={status.id} value={status.id}>
                       {status.label}
                     </option>
@@ -422,30 +538,26 @@ export function AddEditLeadDialog({
               </div>
             )}
 
-            {/* Batch */}
-
-            {/* Lead Source */}
-            {currentRoleKey !== "COUNSELLOR" && (
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Lead Acquisition Source
-                </label>
-                <Select
-                  value={formData.source}
-                  onChange={(e) => handleChange("source", e.target.value)}
-                >
-                  {LEAD_SOURCES.map((s) => (
-                    <option key={s} value={s}>
-                      {s}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-            )}
+            {/* Lead Source (Dynamic - configured by Admin) */}
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Lead Acquisition Source
+              </label>
+              <Select
+                value={formData.source}
+                onChange={(e) => handleChange("source", e.target.value)}
+              >
+                {options.sources.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </Select>
+            </div>
 
             {/* Initial Note (for Add mode) */}
-            {!isEditing && currentRoleKey !== "COUNSELLOR" && (
-              <div>
+            {!isEditing && (
+              <div className="md:col-span-2">
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Initial Counsellor Remark / Notes
                 </label>
@@ -466,7 +578,12 @@ export function AddEditLeadDialog({
             >
               Cancel
             </Button>
-            <Button type="submit" variant="default" className="gap-1.5 font-semibold" disabled={duplicateMatch && duplicateMatch.isDuplicate && !isEditing}>
+            <Button
+              type="submit"
+              variant="default"
+              className="gap-1.5 font-semibold bg-[#8B1E1E] hover:bg-[#6d1414] text-white"
+              disabled={duplicateMatch && duplicateMatch.isDuplicate && !isEditing}
+            >
               {isEditing ? "Save Changes" : "Punch Primary Lead"}
             </Button>
           </DialogFooter>

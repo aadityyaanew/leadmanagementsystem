@@ -110,6 +110,15 @@ export function Header({
                 )}
               </ul>
             </div>
+            <DropdownMenuSeparator />
+            <div className="px-2 py-1">
+              <a
+                href="/profile"
+                className="w-full flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-semibold text-slate-700 hover:text-[#8B1E1E] hover:bg-rose-50 border border-slate-200 transition-colors"
+              >
+                Change Password / Profile
+              </a>
+            </div>
             {currentRoleKey !== "ADMIN" && (
               <>
                 <DropdownMenuSeparator />

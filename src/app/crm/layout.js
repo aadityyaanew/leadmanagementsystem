@@ -15,6 +15,7 @@ import {
   Shield,
   UserCog,
   BarChart3,
+  KeyRound,
 } from "lucide-react";
 import { ROLE_PERMISSIONS, getRoleLabel, getRoleBadgeClass } from "@/lib/auth";
 
@@ -239,6 +240,13 @@ export default function CRMLayout({ children }) {
               <span>Admin Panel</span>
             </Link>
           )}
+          <Link
+            href="/profile"
+            className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:text-[#8B1E1E] hover:bg-rose-50 transition-all group"
+          >
+            <KeyRound className="h-4 w-4 flex-shrink-0 text-slate-400 group-hover:text-[#8B1E1E] transition-colors" />
+            <span>Profile & Password</span>
+          </Link>
           <button
             onClick={handleLogout}
             className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:text-red-600 hover:bg-red-50 transition-all group"

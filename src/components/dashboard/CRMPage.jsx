@@ -244,9 +244,9 @@ export function CRMPage({ embedded = false }) {
 
   // Core Lead Actions
   const handleSaveLead = useCallback(
-    (leadData) => {
+    async (leadData) => {
       if (editingLead) {
-        updateLead(editingLead.id, leadData);
+        await updateLead(editingLead.id, leadData);
         addToast({
           title: "Lead Updated",
           description: `Successfully updated details for ${leadData.name}.`,
@@ -254,18 +254,21 @@ export function CRMPage({ embedded = false }) {
         });
         setEditingLead(null);
       } else {
-        const { lead: createdLead, duplicateInfo } = addLead(leadData);
-        if (duplicateInfo.isDuplicate) {
+        const result = await addLead(leadData);
+        const createdLead = result?.lead;
+        const duplicateInfo = result?.duplicateInfo;
+
+        if (duplicateInfo?.isDuplicate) {
           addToast({
             title: "Duplicate Lead Punched",
-            description: `Lead #${createdLead.id} created and linked to Primary Lead #${duplicateInfo.matchedLead.id}.`,
+            description: `Lead #${createdLead?.id || ""} created and linked to Primary Lead #${duplicateInfo?.matchedLead?.id || ""}.`,
             type: "warning",
             duration: 6000,
           });
         } else {
           addToast({
             title: "Lead Punched Successfully",
-            description: `Primary Lead #${createdLead.id} registered for ${createdLead.name}.`,
+            description: `Primary Lead #${createdLead?.id || ""} registered for ${leadData.name}.`,
             type: "success",
           });
         }

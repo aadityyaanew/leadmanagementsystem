@@ -21,11 +21,14 @@ export async function POST(request) {
     }
 
     // Flexible identifier lookup (supports email OR employee_id, case-insensitive)
+    // Also joins units to fetch unit_name for Unit Heads and Counsellors
     const query = `
-      SELECT * FROM users 
-      WHERE (LOWER(employee_id) = LOWER(?) OR LOWER(email) = LOWER(?)) 
-        AND password = ? 
-        AND is_active = 1
+      SELECT u.*, un.name AS unit_name 
+      FROM users u
+      LEFT JOIN units un ON u.unit_id = un.id
+      WHERE (LOWER(u.employee_id) = LOWER(?) OR LOWER(u.email) = LOWER(?)) 
+        AND u.password = ? 
+        AND u.is_active = 1
     `;
     const params = [cleanIdentifier, cleanIdentifier, cleanPassword];
 
@@ -33,26 +36,12 @@ export async function POST(request) {
 
     if (rows.length === 0) {
       return NextResponse.json(
-        { success: false, error: "Invalid credentials or inactive account" },
+        { success: false, error: "Invalid Login ID or password." },
         { status: 401 }
       );
     }
 
     const user = rows[0];
-
-    // Check admin boundaries
-    if (isAdmin && user.role !== "Admin") {
-      return NextResponse.json(
-        { success: false, error: "Access denied. Not an admin." },
-        { status: 403 }
-      );
-    }
-    if (!isAdmin && user.role === "Admin") {
-      return NextResponse.json(
-        { success: false, error: "Admins must use the Admin login page." },
-        { status: 403 }
-      );
-    }
 
     // Map DB role to USER_ROLES key (legacy compat for useLeads hook)
     let roleKey = "";
@@ -72,6 +61,7 @@ export async function POST(request) {
       role: user.role,
       roleKey,
       unit_id: user.unit_id || null,
+      unit_name: user.unit_name || null,
       avatar: user.avatar || null,
       phone: user.phone || null,
     };

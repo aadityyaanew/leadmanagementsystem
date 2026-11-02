@@ -145,6 +145,38 @@ export async function initDatabase() {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
   `);
 
+  // Create sources table (Lead acquisition sources managed by Admin)
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS sources (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      name VARCHAR(255) NOT NULL UNIQUE,
+      is_active TINYINT(1) DEFAULT 1,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  `);
+
+  // Seed default sources if sources table is empty
+  try {
+    const [existingSources] = await db.query("SELECT COUNT(*) as count FROM sources");
+    if (existingSources[0]?.count === 0) {
+      const defaultSources = [
+        "CompareDegree.com Portal",
+        "Google Search Ad",
+        "Instagram Campaign",
+        "National Edu Fair 2026",
+        "Student Alumni Referral",
+        "Walk-in Center Visit",
+        "CompareDegree Webinar"
+      ];
+      for (const s of defaultSources) {
+        await db.query("INSERT IGNORE INTO sources (name) VALUES (?)", [s]);
+      }
+    }
+  } catch (seedErr) {
+    console.warn("Notice: could not seed default sources:", seedErr.message);
+  }
+
   // Safe schema migrations for existing tables
   const safeAddColumn = async (table, colDef) => {
     try {

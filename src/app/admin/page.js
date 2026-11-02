@@ -31,5 +31,5 @@ export default function AdminLoginPage() {
     login(roleKey, sessionData);
   };
 
-  return <LoginScreen onLogin={handleLogin} isAdmin={true} />;
+  return <LoginScreen onLogin={handleLogin} />;
 }

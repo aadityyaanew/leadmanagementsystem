@@ -18,6 +18,9 @@ export function proxy(request) {
         return NextResponse.redirect(new URL("/crm/dashboard", request.url));
       }
     }
+    if (pathname === "/admin") {
+      return NextResponse.redirect(new URL("/login", request.url));
+    }
     return NextResponse.next();
   }
 

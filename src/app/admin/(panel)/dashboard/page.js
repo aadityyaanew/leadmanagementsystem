@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { Users, Landmark, GraduationCap, Building2, RefreshCw, Shield, PhoneCall } from "lucide-react";
+import { Users, Landmark, GraduationCap, Building2, RefreshCw, Shield, PhoneCall, Share2 } from "lucide-react";
 
 function StatsCard({ icon: Icon, label, value, color, subtitle }) {
   const colors = {
@@ -28,17 +28,18 @@ function StatsCard({ icon: Icon, label, value, color, subtitle }) {
 }
 
 export default function AdminOverviewPage() {
-  const [stats, setStats] = useState({ users: 0, colleges: 0, courses: 0, units: 0, todayCalls: 0 });
+  const [stats, setStats] = useState({ users: 0, colleges: 0, courses: 0, units: 0, sources: 0, todayCalls: 0 });
   const [loading, setLoading] = useState(true);
 
   const fetchStats = useCallback(async () => {
     setLoading(true);
     try {
-      const [u, c, co, un, rep] = await Promise.all([
+      const [u, c, co, un, so, rep] = await Promise.all([
         fetch("/api/admin/users").then(r => r.json()),
         fetch("/api/admin/colleges").then(r => r.json()),
         fetch("/api/admin/courses").then(r => r.json()),
         fetch("/api/admin/units").then(r => r.json()),
+        fetch("/api/admin/sources").then(r => r.json()).catch(() => ({})),
         fetch("/api/admin/reports?dateRange=today").then(r => r.json()).catch(() => ({})),
       ]);
       setStats({
@@ -46,6 +47,7 @@ export default function AdminOverviewPage() {
         colleges:   c.success   ? c.colleges.length : 0,
         courses:    co.success  ? co.courses.length : 0,
         units:      un.success  ? un.units.length   : 0,
+        sources:    so.success  ? so.sources.length : 0,
         todayCalls: rep.success && rep.todaySummary ? (rep.todaySummary.total_today || 0) : 0,
       });
     } catch {}
@@ -69,11 +71,12 @@ export default function AdminOverviewPage() {
         </button>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 mb-8">
         <StatsCard icon={Users}        label="Total Users"  value={stats.users}    color="rose"    subtitle="Unit Heads & Counsellors" />
         <StatsCard icon={Landmark}     label="Colleges"     value={stats.colleges} color="blue"    subtitle="Partner institutions" />
         <StatsCard icon={GraduationCap} label="Courses"     value={stats.courses}  color="purple"  subtitle="Available programs" />
         <StatsCard icon={Building2}    label="Units"        value={stats.units}    color="emerald" subtitle="Sales & admission centers" />
+        <StatsCard icon={Share2}       label="Sources"      value={stats.sources}  color="rose"    subtitle="Lead acquisition channels" />
         <StatsCard icon={PhoneCall}    label="Today's Calls" value={stats.todayCalls} color="amber"  subtitle="Outreach logged today" />
       </div>
 
@@ -88,6 +91,7 @@ export default function AdminOverviewPage() {
               <li>Add, edit and deactivate <strong>Unit Heads</strong> and <strong>Counsellors</strong></li>
               <li>Manage <strong>Colleges</strong> and <strong>Courses</strong> that appear dynamically in lead forms</li>
               <li>Create and assign <strong>Units</strong> (sales & admission centers) with unit heads</li>
+              <li>Configure and manage dynamic <strong>Lead Sources</strong></li>
               <li>View <strong>Reports</strong> to monitor daily counsellor call volume and interaction history</li>
               <li>All changes reflect live in the CRM lead management workflows</li>
             </ul>

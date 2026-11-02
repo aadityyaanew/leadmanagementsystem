@@ -8,7 +8,7 @@ export async function GET() {
     await initDatabase();
     const db = getDbPool();
 
-    // Fetch active colleges, courses, units, and counsellors
+    // Fetch active colleges, courses, units, counsellors, and sources
     const [colleges] = await db.query(
       "SELECT id, name FROM colleges WHERE is_active = 1 ORDER BY name ASC"
     );
@@ -21,6 +21,15 @@ export async function GET() {
     const [counsellors] = await db.query(
       "SELECT id, name, unit_id FROM users WHERE role = 'Counsellor' AND is_active = 1 ORDER BY name ASC"
     );
+    let sources = [];
+    try {
+      const [sourcesRows] = await db.query(
+        "SELECT id, name FROM sources WHERE is_active = 1 ORDER BY name ASC"
+      );
+      sources = sourcesRows;
+    } catch (err) {
+      console.warn("Could not fetch sources:", err.message);
+    }
 
     return NextResponse.json({
       success: true,
@@ -31,6 +40,9 @@ export async function GET() {
       units: units.map((u) => u.name),
       rawUnits: units,
       counsellors: counsellors.map((c) => c.name),
+      rawCounsellors: counsellors,
+      sources: sources.map((s) => s.name),
+      rawSources: sources,
     });
   } catch (error) {
     console.error("GET /api/crm/options error:", error);
