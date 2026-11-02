@@ -96,6 +96,7 @@ export function ReportsView({ forcedRole = null }) {
     todaySummary: { total_today: 0, unique_today: 0, phone_today: 0, email_today: 0, connected_today: 0, unanswered_today: 0, duration_today: 0, active_counsellors: 0 },
     weekSummary: { total_week: 0, unique_week: 0, connected_week: 0, unanswered_week: 0, duration_week: 0 },
     monthSummary: { total_month: 0, unique_month: 0, connected_month: 0, unanswered_month: 0, duration_month: 0 },
+    thirtyDaySummary: { total_30d: 0, unique_30d: 0, connected_30d: 0, unanswered_30d: 0, duration_30d: 0 },
     counsellorDailyStats: [],
     dateWiseStats: [],
     logs: [],
@@ -116,6 +117,7 @@ export function ReportsView({ forcedRole = null }) {
   const [selectedType, setSelectedType] = useState("ALL"); // ALL, Phone Call, Email Follow-up
   const [search, setSearch] = useState("");
   const [activeTab, setActiveTab] = useState("overview"); // "overview" | "datewise" | "logs"
+  const [monthViewMode, setMonthViewMode] = useState("calendar"); // "calendar" | "rolling30"
 
   // Effective role from session or forced prop
   const effectiveRole = useMemo(() => {
@@ -127,6 +129,28 @@ export function ReportsView({ forcedRole = null }) {
   const isCounsellor = effectiveRole === "Counsellor";
   const isUnitHead = effectiveRole === "UnitHead";
   const isAdmin = effectiveRole === "Admin";
+
+  const hasActiveFilters = Boolean(
+    (search && search.trim()) ||
+    dateRange !== "today" ||
+    selectedUnit !== "ALL" ||
+    selectedUnitHead !== "ALL" ||
+    selectedCounsellor !== "ALL" ||
+    selectedDisposition !== "ALL" ||
+    selectedOutcome !== "ALL" ||
+    selectedType !== "ALL"
+  );
+
+  const resetAllFilters = () => {
+    setDateRange("today");
+    setSelectedUnit("ALL");
+    setSelectedUnitHead("ALL");
+    setSelectedCounsellor("ALL");
+    setSelectedDisposition("ALL");
+    setSelectedOutcome("ALL");
+    setSelectedType("ALL");
+    setSearch("");
+  };
 
   const fetchReports = useCallback(async () => {
     setLoading(true);
@@ -209,17 +233,17 @@ export function ReportsView({ forcedRole = null }) {
       `"${(l.notes || "").replace(/"/g, '""')}"`,
       l.call_time_ist ? `"${l.call_time_ist}"` : (l.created_at ? new Date(l.created_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) : ""),
     ]);
-    const csvContent =
-      "data:text/csv;charset=utf-8," +
-      [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
-    const encodedUri = encodeURI(csvContent);
+    const csvContent = [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
+    link.setAttribute("href", url);
     const roleSlug = effectiveRole.toLowerCase();
     link.setAttribute("download", `${roleSlug}_call_report_${dateRange}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   // Connected rate calculations
@@ -229,6 +253,14 @@ export function ReportsView({ forcedRole = null }) {
 
   const weekConnectedRate = data.weekSummary.total_week > 0
     ? Math.round((data.weekSummary.connected_week / data.weekSummary.total_week) * 100)
+    : 0;
+
+  const monthConnectedRate = (data.monthSummary?.total_month || 0) > 0
+    ? Math.round(((data.monthSummary?.connected_month || 0) / data.monthSummary.total_month) * 100)
+    : 0;
+
+  const thirtyDayConnectedRate = (data.thirtyDaySummary?.total_30d || 0) > 0
+    ? Math.round(((data.thirtyDaySummary?.connected_30d || 0) / data.thirtyDaySummary.total_30d) * 100)
     : 0;
 
   return (
@@ -366,25 +398,68 @@ export function ReportsView({ forcedRole = null }) {
           </div>
         </div>
 
-        {/* Card 3: This Month Total */}
-        <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-2xs hover:shadow-sm transition-all">
-          <div className="flex items-center gap-4">
-            <div className="h-12 w-12 rounded-xl border flex items-center justify-center flex-shrink-0 bg-purple-50 text-purple-700 border-purple-100">
-              <TrendingUp className="h-6 w-6" />
+        {/* Card 3: This Month / 30 Days Total */}
+        <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-2xs hover:shadow-sm transition-all relative">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-4">
+              <div className="h-12 w-12 rounded-xl border flex items-center justify-center flex-shrink-0 bg-purple-50 text-purple-700 border-purple-100">
+                <TrendingUp className="h-6 w-6" />
+              </div>
+              <div>
+                <p className="text-2xl font-bold text-slate-900 tracking-tight">
+                  {monthViewMode === "calendar"
+                    ? (data.monthSummary?.total_month ?? 0)
+                    : (data.thirtyDaySummary?.total_30d ?? data.monthSummary?.total_month ?? 0)}
+                </p>
+                <p className="text-xs font-semibold text-slate-600">
+                  {monthViewMode === "calendar" ? "This Month Total" : "Last 30 Days Total"}
+                </p>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  <span className="font-semibold text-slate-700">
+                    {monthViewMode === "calendar"
+                      ? (data.monthSummary?.unique_month || 0)
+                      : (data.thirtyDaySummary?.unique_30d ?? data.monthSummary?.unique_month ?? 0)}
+                  </span>{" "}
+                  unique numbers {monthViewMode === "calendar" ? "(this month)" : "(30d)"}
+                </p>
+              </div>
             </div>
-            <div>
-              <p className="text-2xl font-bold text-slate-900 tracking-tight">
-                {data.monthSummary.total_month}
-              </p>
-              <p className="text-xs font-semibold text-slate-600">This Month Total</p>
-              <p className="text-[11px] text-slate-400 mt-0.5">
-                <span className="font-semibold text-slate-700">{data.monthSummary.unique_month || 0}</span> unique numbers (30d)
-              </p>
+            <div className="flex items-center gap-0.5 bg-slate-100 p-0.5 rounded-lg text-[10px]">
+              <button
+                type="button"
+                onClick={() => setMonthViewMode("calendar")}
+                title="Calendar Month (IST)"
+                className={`px-2 py-0.5 rounded-md font-medium transition-all ${
+                  monthViewMode === "calendar"
+                    ? "bg-white text-purple-700 shadow-2xs font-semibold"
+                    : "text-slate-500 hover:text-slate-700"
+                }`}
+              >
+                Month
+              </button>
+              <button
+                type="button"
+                onClick={() => setMonthViewMode("rolling30")}
+                title="Last 30 Days"
+                className={`px-2 py-0.5 rounded-md font-medium transition-all ${
+                  monthViewMode === "rolling30"
+                    ? "bg-white text-purple-700 shadow-2xs font-semibold"
+                    : "text-slate-500 hover:text-slate-700"
+                }`}
+              >
+                30d
+              </button>
             </div>
           </div>
           <div className="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px]">
-            <span className="text-slate-500">Connected Month:</span>
-            <span className="font-semibold text-purple-700">{data.monthSummary.connected_month}</span>
+            <span className="text-slate-500">
+              {monthViewMode === "calendar" ? "Connected Month:" : "30-Day Success:"}
+            </span>
+            <span className="font-semibold text-purple-700">
+              {monthViewMode === "calendar"
+                ? `${data.monthSummary?.connected_month || 0} (${monthConnectedRate}%)`
+                : `${data.thirtyDaySummary?.connected_30d ?? data.monthSummary?.connected_month ?? 0} (${thirtyDayConnectedRate}%)`}
+            </span>
           </div>
         </div>
 
@@ -429,13 +504,14 @@ export function ReportsView({ forcedRole = null }) {
       </div>
 
       {/* ── Filters & View Tabs ─────────────────────────────────────────── */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs p-4 sm:p-5">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs p-4 sm:p-5 space-y-3.5">
+        {/* Row 1: View Tabs & Search */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           {/* View Tabs */}
-          <div className="flex items-center gap-1 bg-slate-100/80 p-1 rounded-xl self-start">
+          <div className="flex items-center gap-1 bg-slate-100/90 p-1 rounded-xl self-start">
             <button
               onClick={() => setActiveTab("overview")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                 activeTab === "overview"
                   ? "bg-white text-slate-900 shadow-xs"
                   : "text-slate-600 hover:text-slate-900"
@@ -445,7 +521,7 @@ export function ReportsView({ forcedRole = null }) {
             </button>
             <button
               onClick={() => setActiveTab("datewise")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                 activeTab === "datewise"
                   ? "bg-white text-slate-900 shadow-xs"
                   : "text-slate-600 hover:text-slate-900"
@@ -455,7 +531,7 @@ export function ReportsView({ forcedRole = null }) {
             </button>
             <button
               onClick={() => setActiveTab("logs")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                 activeTab === "logs"
                   ? "bg-white text-slate-900 shadow-xs"
                   : "text-slate-600 hover:text-slate-900"
@@ -465,135 +541,153 @@ export function ReportsView({ forcedRole = null }) {
             </button>
           </div>
 
-          {/* Filter Controls */}
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Search */}
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
-              <input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search candidate, phone, notes…"
-                className="pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 text-xs w-48 sm:w-60 focus:outline-none focus:ring-2 focus:ring-[#8B1E1E]/20 focus:border-[#8B1E1E]"
-              />
-              {search && (
-                <button
-                  onClick={() => setSearch("")}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              )}
-            </div>
-
-            {/* Date Range Selector */}
-            <select
-              value={dateRange}
-              onChange={(e) => setDateRange(e.target.value)}
-              className="h-8 rounded-xl border border-slate-200 bg-white px-2.5 text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-[#8B1E1E]/20 focus:border-[#8B1E1E]"
-            >
-              <option value="today">Today</option>
-              <option value="yesterday">Yesterday</option>
-              <option value="week">Last 7 Days</option>
-              <option value="this_month">This Month</option>
-              <option value="month">Last 30 Days</option>
-              <option value="all">All Time</option>
-            </select>
-
-            {/* Unit Filter (Admin & Unit Head) */}
-            {!isCounsellor && data.units && data.units.length > 0 && (
-              <select
-                value={selectedUnit}
-                onChange={(e) => {
-                  setSelectedUnit(e.target.value);
-                  setSelectedCounsellor("ALL"); // Reset counsellor filter
-                }}
-                className="h-8 rounded-xl border border-slate-200 bg-white px-2.5 text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-[#8B1E1E]/20 focus:border-[#8B1E1E]"
+          {/* Search Bar */}
+          <div className="relative w-full sm:w-72">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search candidate, phone, notes…"
+              className="w-full pl-8.5 pr-8 py-1.5 h-9 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-[#8B1E1E]/20 focus:border-[#8B1E1E] transition-all bg-slate-50/50 hover:bg-white focus:bg-white"
+            />
+            {search && (
+              <button
+                onClick={() => setSearch("")}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5"
+                title="Clear search"
               >
-                <option value="ALL">All Units</option>
-                {data.units.map((u) => (
-                  <option key={u.id || u.name} value={u.name}>
-                    {u.name}
-                  </option>
-                ))}
-              </select>
+                <X className="h-3 w-3" />
+              </button>
             )}
-
-            {/* Unit Head Filter (Admin Only) */}
-            {isAdmin && data.unitHeads && data.unitHeads.length > 0 && (
-              <select
-                value={selectedUnitHead}
-                onChange={(e) => {
-                  setSelectedUnitHead(e.target.value);
-                  setSelectedCounsellor("ALL"); // Reset counsellor filter
-                }}
-                className="h-8 rounded-xl border border-slate-200 bg-white px-2.5 text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-[#8B1E1E]/20 focus:border-[#8B1E1E]"
-              >
-                <option value="ALL">All Unit Heads</option>
-                {data.unitHeads.map((uh) => (
-                  <option key={uh.id} value={uh.id}>
-                    {uh.name} {uh.unit_name ? `(${uh.unit_name})` : ""}
-                  </option>
-                ))}
-              </select>
-            )}
-
-            {/* Counsellor Filter (Unit Head & Admin) */}
-            {!isCounsellor && data.counsellors && data.counsellors.length > 0 && (
-              <select
-                value={selectedCounsellor}
-                onChange={(e) => setSelectedCounsellor(e.target.value)}
-                className="h-8 rounded-xl border border-slate-200 bg-white px-2.5 text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-[#8B1E1E]/20 focus:border-[#8B1E1E]"
-              >
-                <option value="ALL">
-                  {isUnitHead ? "All Team Counsellors" : "All Counsellors"}
-                </option>
-                {data.counsellors.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            )}
-
-            {/* Specific Disposition Filter */}
-            {data.availableDispositions && data.availableDispositions.length > 0 && (
-              <select
-                value={selectedDisposition}
-                onChange={(e) => setSelectedDisposition(e.target.value)}
-                className="h-8 rounded-xl border border-slate-200 bg-white px-2.5 text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-[#8B1E1E]/20 focus:border-[#8B1E1E]"
-              >
-                <option value="ALL">All Dispositions</option>
-                {data.availableDispositions.map((disp) => (
-                  <option key={disp} value={disp}>
-                    {disp}
-                  </option>
-                ))}
-              </select>
-            )}
-
-            {/* Call Outcome Category Filter */}
-            <select
-              value={selectedOutcome}
-              onChange={(e) => setSelectedOutcome(e.target.value)}
-              className="h-8 rounded-xl border border-slate-200 bg-white px-2.5 text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-[#8B1E1E]/20 focus:border-[#8B1E1E]"
-            >
-              <option value="ALL">All Outcomes</option>
-              <option value="connected">Connected / Successful</option>
-              <option value="unanswered">Unanswered / Missed / Busy</option>
-            </select>
-
-            {/* Outreach Type Filter */}
-            <select
-              value={selectedType}
-              onChange={(e) => setSelectedType(e.target.value)}
-              className="h-8 rounded-xl border border-slate-200 bg-white px-2.5 text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-[#8B1E1E]/20 focus:border-[#8B1E1E]"
-            >
-              <option value="ALL">All Channels</option>
-              <option value="Phone Call">Phone Calls</option>
-              <option value="Email Follow-up">Email</option>
-            </select>
           </div>
+        </div>
+
+        {/* Row 2: Comprehensive Filter Row (Full width) */}
+        <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-500 mr-1">
+            <Filter className="h-3.5 w-3.5 text-slate-400" />
+            <span>Filters:</span>
+          </div>
+
+          {/* Date Range Selector */}
+          <select
+            value={dateRange}
+            onChange={(e) => setDateRange(e.target.value)}
+            className="h-8.5 rounded-xl border border-slate-200 bg-white px-2.5 text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-[#8B1E1E]/20 focus:border-[#8B1E1E] hover:border-slate-300 transition-colors"
+          >
+            <option value="today">Today</option>
+            <option value="yesterday">Yesterday</option>
+            <option value="week">Last 7 Days</option>
+            <option value="this_month">This Month</option>
+            <option value="month">Last 30 Days</option>
+            <option value="all">All Time</option>
+          </select>
+
+          {/* Unit Filter (Admin & Unit Head) */}
+          {!isCounsellor && data.units && data.units.length > 0 && (
+            <select
+              value={selectedUnit}
+              onChange={(e) => {
+                setSelectedUnit(e.target.value);
+                setSelectedCounsellor("ALL");
+              }}
+              className="h-8.5 rounded-xl border border-slate-200 bg-white px-2.5 text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-[#8B1E1E]/20 focus:border-[#8B1E1E] hover:border-slate-300 transition-colors"
+            >
+              <option value="ALL">All Units</option>
+              {data.units.map((u) => (
+                <option key={u.id || u.name} value={u.name}>
+                  {u.name}
+                </option>
+              ))}
+            </select>
+          )}
+
+          {/* Unit Head Filter (Admin Only) */}
+          {isAdmin && data.unitHeads && data.unitHeads.length > 0 && (
+            <select
+              value={selectedUnitHead}
+              onChange={(e) => {
+                setSelectedUnitHead(e.target.value);
+                setSelectedCounsellor("ALL");
+              }}
+              className="h-8.5 rounded-xl border border-slate-200 bg-white px-2.5 text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-[#8B1E1E]/20 focus:border-[#8B1E1E] hover:border-slate-300 transition-colors"
+            >
+              <option value="ALL">All Unit Heads</option>
+              {data.unitHeads.map((uh) => (
+                <option key={uh.id} value={uh.id}>
+                  {uh.name} {uh.unit_name ? `(${uh.unit_name})` : ""}
+                </option>
+              ))}
+            </select>
+          )}
+
+          {/* Counsellor Filter (Unit Head & Admin) */}
+          {!isCounsellor && data.counsellors && data.counsellors.length > 0 && (
+            <select
+              value={selectedCounsellor}
+              onChange={(e) => setSelectedCounsellor(e.target.value)}
+              className="h-8.5 rounded-xl border border-slate-200 bg-white px-2.5 text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-[#8B1E1E]/20 focus:border-[#8B1E1E] hover:border-slate-300 transition-colors"
+            >
+              <option value="ALL">
+                {isUnitHead ? "All Team Counsellors" : "All Counsellors"}
+              </option>
+              {data.counsellors.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          )}
+
+          {/* Specific Disposition Filter */}
+          {data.availableDispositions && data.availableDispositions.length > 0 && (
+            <select
+              value={selectedDisposition}
+              onChange={(e) => setSelectedDisposition(e.target.value)}
+              className="h-8.5 rounded-xl border border-slate-200 bg-white px-2.5 text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-[#8B1E1E]/20 focus:border-[#8B1E1E] hover:border-slate-300 transition-colors max-w-xs truncate"
+            >
+              <option value="ALL">All Dispositions</option>
+              {data.availableDispositions.map((disp) => (
+                <option key={disp} value={disp}>
+                  {disp}
+                </option>
+              ))}
+            </select>
+          )}
+
+          {/* Call Outcome Category Filter */}
+          <select
+            value={selectedOutcome}
+            onChange={(e) => setSelectedOutcome(e.target.value)}
+            className="h-8.5 rounded-xl border border-slate-200 bg-white px-2.5 text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-[#8B1E1E]/20 focus:border-[#8B1E1E] hover:border-slate-300 transition-colors"
+          >
+            <option value="ALL">All Outcomes</option>
+            <option value="connected">Connected / Successful</option>
+            <option value="unanswered">Unanswered / Missed / Busy</option>
+          </select>
+
+          {/* Outreach Type Filter */}
+          <select
+            value={selectedType}
+            onChange={(e) => setSelectedType(e.target.value)}
+            className="h-8.5 rounded-xl border border-slate-200 bg-white px-2.5 text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-[#8B1E1E]/20 focus:border-[#8B1E1E] hover:border-slate-300 transition-colors"
+          >
+            <option value="ALL">All Channels</option>
+            <option value="Phone Call">Phone Calls</option>
+            <option value="Email Follow-up">Email</option>
+          </select>
+
+          {/* Clear / Reset Filters */}
+          {hasActiveFilters && (
+            <button
+              onClick={resetAllFilters}
+              className="h-8.5 px-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-[#8B1E1E] hover:bg-rose-50 hover:border-rose-200 transition-colors flex items-center gap-1 ml-auto sm:ml-0"
+              title="Reset all filters to defaults"
+            >
+              <X className="h-3 w-3" />
+              <span>Reset</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -685,8 +779,8 @@ export function ReportsView({ forcedRole = null }) {
                               <div className="text-[10px] text-slate-400">({c.week_unique_calls || 0} unique)</div>
                             </td>
                             <td className="px-4 py-3 text-center text-slate-700 font-medium">
-                              <div>{c.month_calls}</div>
-                              <div className="text-[10px] text-slate-400">({c.month_unique_calls || 0} unique)</div>
+                              <div>{c.thirty_day_calls ?? c.month_calls ?? 0}</div>
+                              <div className="text-[10px] text-slate-400">({c.thirty_day_unique_calls ?? c.month_unique_calls ?? 0} unique)</div>
                             </td>
                             <td className="px-4 py-3 text-center">
                               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-bold bg-purple-50 text-purple-700 border border-purple-200 text-xs">
@@ -765,8 +859,10 @@ export function ReportsView({ forcedRole = null }) {
                   const meta = getOutcomeCategory(item.disposition);
                   const Icon = meta.icon;
                   const isSelected = selectedDisposition === item.disposition;
+                  const totalCalls = item.total_calls ?? item.count ?? 0;
+                  const uniqueLeads = item.unique_leads ?? 0;
                   const totalPeriodCalls = data.logs.length;
-                  const percent = totalPeriodCalls > 0 ? Math.round((item.total_calls / totalPeriodCalls) * 100) : 0;
+                  const percent = totalPeriodCalls > 0 ? Math.round((totalCalls / totalPeriodCalls) * 100) : 0;
 
                   return (
                     <button
@@ -792,13 +888,13 @@ export function ReportsView({ forcedRole = null }) {
                       <div className="flex items-baseline justify-between mt-1">
                         <div>
                           <div className="text-lg font-bold text-slate-900 leading-none">
-                            {item.total_calls}
+                            {totalCalls}
                           </div>
                           <div className="text-[10px] text-slate-500 mt-0.5">Total Calls</div>
                         </div>
                         <div className="text-right">
                           <div className="text-sm font-semibold text-purple-700 leading-none">
-                            {item.unique_leads}
+                            {uniqueLeads}
                           </div>
                           <div className="text-[10px] text-slate-400 mt-0.5">Unique Leads</div>
                         </div>

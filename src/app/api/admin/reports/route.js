@@ -331,7 +331,7 @@ export async function GET(request) {
       roleParams
     );
 
-    // D. Summary for This Month (Last 30 Days, Role-scoped)
+    // D. Summary for This Month (Calendar Month in IST, Role-scoped)
     const [monthTotals] = await db.query(
       `SELECT 
          COUNT(*) AS total_month,
@@ -339,6 +339,20 @@ export async function GET(request) {
          SUM(CASE WHEN ${CONNECTED_SQL} THEN 1 ELSE 0 END) AS connected_month,
          SUM(CASE WHEN ${UNANSWERED_SQL} THEN 1 ELSE 0 END) AS unanswered_month,
          SUM(COALESCE(cl.duration, 0)) AS duration_month
+       FROM call_logs cl
+       ${roleScopedWhere ? roleScopedWhere + " AND " : "WHERE "}
+       DATE_FORMAT(CONVERT_TZ(cl.created_at, '+00:00', '+05:30'), '%Y-%m') = DATE_FORMAT(CONVERT_TZ(NOW(), '+00:00', '+05:30'), '%Y-%m')`,
+      roleParams
+    );
+
+    // D2. Summary for Last 30 Days (Rolling 30 Days, Role-scoped)
+    const [thirtyDayTotals] = await db.query(
+      `SELECT 
+         COUNT(*) AS total_30d,
+         COUNT(DISTINCT COALESCE(NULLIF(TRIM(cl.lead_id), ''), NULLIF(TRIM(cl.lead_phone), ''))) AS unique_30d,
+         SUM(CASE WHEN ${CONNECTED_SQL} THEN 1 ELSE 0 END) AS connected_30d,
+         SUM(CASE WHEN ${UNANSWERED_SQL} THEN 1 ELSE 0 END) AS unanswered_30d,
+         SUM(COALESCE(cl.duration, 0)) AS duration_30d
        FROM call_logs cl
        ${roleScopedWhere ? roleScopedWhere + " AND " : "WHERE "}
        DATE(CONVERT_TZ(cl.created_at, '+00:00', '+05:30')) >= DATE_SUB(DATE(CONVERT_TZ(NOW(), '+00:00', '+05:30')), INTERVAL 29 DAY)`,
@@ -358,6 +372,13 @@ export async function GET(request) {
       dateWiseWhere.push("DATE(CONVERT_TZ(cl.created_at, '+00:00', '+05:30')) = DATE(CONVERT_TZ(NOW(), '+00:00', '+05:30'))");
     } else if (dateRange === "yesterday") {
       dateWiseWhere.push("DATE(CONVERT_TZ(cl.created_at, '+00:00', '+05:30')) = DATE_SUB(DATE(CONVERT_TZ(NOW(), '+00:00', '+05:30')), INTERVAL 1 DAY)");
+    } else if (dateRange === "this_month") {
+      dateWiseWhere.push("DATE_FORMAT(CONVERT_TZ(cl.created_at, '+00:00', '+05:30'), '%Y-%m') = DATE_FORMAT(CONVERT_TZ(NOW(), '+00:00', '+05:30'), '%Y-%m')");
+    } else if (dateRange === "custom" && startDate && endDate) {
+      dateWiseWhere.push("DATE(CONVERT_TZ(cl.created_at, '+00:00', '+05:30')) BETWEEN ? AND ?");
+      dateWiseParams.push(startDate, endDate);
+    } else if (dateRange === "all") {
+      // no date restriction
     } else {
       dateWiseWhere.push("DATE(CONVERT_TZ(cl.created_at, '+00:00', '+05:30')) >= DATE_SUB(DATE(CONVERT_TZ(NOW(), '+00:00', '+05:30')), INTERVAL 29 DAY)");
     }
@@ -390,10 +411,12 @@ export async function GET(request) {
            COUNT(DISTINCT COALESCE(NULLIF(TRIM(cl.lead_id), ''), NULLIF(TRIM(cl.lead_phone), ''))) AS unique_calls,
            COUNT(DISTINCT CASE WHEN cl.id IS NOT NULL AND DATE(CONVERT_TZ(cl.created_at, '+00:00', '+05:30')) = DATE(CONVERT_TZ(NOW(), '+00:00', '+05:30')) THEN COALESCE(NULLIF(TRIM(cl.lead_id), ''), NULLIF(TRIM(cl.lead_phone), '')) END) AS today_unique_calls,
            COUNT(DISTINCT CASE WHEN cl.id IS NOT NULL AND DATE(CONVERT_TZ(cl.created_at, '+00:00', '+05:30')) >= DATE_SUB(DATE(CONVERT_TZ(NOW(), '+00:00', '+05:30')), INTERVAL 6 DAY) THEN COALESCE(NULLIF(TRIM(cl.lead_id), ''), NULLIF(TRIM(cl.lead_phone), '')) END) AS week_unique_calls,
-           COUNT(DISTINCT CASE WHEN cl.id IS NOT NULL AND DATE(CONVERT_TZ(cl.created_at, '+00:00', '+05:30')) >= DATE_SUB(DATE(CONVERT_TZ(NOW(), '+00:00', '+05:30')), INTERVAL 29 DAY) THEN COALESCE(NULLIF(TRIM(cl.lead_id), ''), NULLIF(TRIM(cl.lead_phone), '')) END) AS month_unique_calls,
+           COUNT(DISTINCT CASE WHEN cl.id IS NOT NULL AND DATE_FORMAT(CONVERT_TZ(cl.created_at, '+00:00', '+05:30'), '%Y-%m') = DATE_FORMAT(CONVERT_TZ(NOW(), '+00:00', '+05:30'), '%Y-%m') THEN COALESCE(NULLIF(TRIM(cl.lead_id), ''), NULLIF(TRIM(cl.lead_phone), '')) END) AS month_unique_calls,
+           COUNT(DISTINCT CASE WHEN cl.id IS NOT NULL AND DATE(CONVERT_TZ(cl.created_at, '+00:00', '+05:30')) >= DATE_SUB(DATE(CONVERT_TZ(NOW(), '+00:00', '+05:30')), INTERVAL 29 DAY) THEN COALESCE(NULLIF(TRIM(cl.lead_id), ''), NULLIF(TRIM(cl.lead_phone), '')) END) AS thirty_day_unique_calls,
            SUM(CASE WHEN cl.id IS NOT NULL AND DATE(CONVERT_TZ(cl.created_at, '+00:00', '+05:30')) = DATE(CONVERT_TZ(NOW(), '+00:00', '+05:30')) THEN 1 ELSE 0 END) AS today_calls,
            SUM(CASE WHEN cl.id IS NOT NULL AND DATE(CONVERT_TZ(cl.created_at, '+00:00', '+05:30')) >= DATE_SUB(DATE(CONVERT_TZ(NOW(), '+00:00', '+05:30')), INTERVAL 6 DAY) THEN 1 ELSE 0 END) AS week_calls,
-           SUM(CASE WHEN cl.id IS NOT NULL AND DATE(CONVERT_TZ(cl.created_at, '+00:00', '+05:30')) >= DATE_SUB(DATE(CONVERT_TZ(NOW(), '+00:00', '+05:30')), INTERVAL 29 DAY) THEN 1 ELSE 0 END) AS month_calls,
+           SUM(CASE WHEN cl.id IS NOT NULL AND DATE_FORMAT(CONVERT_TZ(cl.created_at, '+00:00', '+05:30'), '%Y-%m') = DATE_FORMAT(CONVERT_TZ(NOW(), '+00:00', '+05:30'), '%Y-%m') THEN 1 ELSE 0 END) AS month_calls,
+           SUM(CASE WHEN cl.id IS NOT NULL AND DATE(CONVERT_TZ(cl.created_at, '+00:00', '+05:30')) >= DATE_SUB(DATE(CONVERT_TZ(NOW(), '+00:00', '+05:30')), INTERVAL 29 DAY) THEN 1 ELSE 0 END) AS thirty_day_calls,
            SUM(CASE WHEN cl.id IS NOT NULL AND ${CONNECTED_SQL} THEN 1 ELSE 0 END) AS connected_calls,
            SUM(CASE WHEN cl.id IS NOT NULL AND ${UNANSWERED_SQL} THEN 1 ELSE 0 END) AS unanswered_calls,
            SUM(COALESCE(cl.duration, 0)) AS total_duration,
@@ -412,11 +435,12 @@ export async function GET(request) {
     const [dispositionRows] = await db.query(
       `SELECT 
          COALESCE(NULLIF(TRIM(cl.disposition), ''), 'Unknown') AS disposition,
-         COUNT(*) AS count
+         COUNT(*) AS total_calls,
+         COUNT(DISTINCT COALESCE(NULLIF(TRIM(cl.lead_id), ''), NULLIF(TRIM(cl.lead_phone), ''))) AS unique_leads
        FROM call_logs cl
        ${filteredWhere}
        GROUP BY disposition
-       ORDER BY count DESC`,
+       ORDER BY total_calls DESC`,
       filterParams
     );
 
@@ -461,6 +485,13 @@ export async function GET(request) {
         unanswered_month: Number(monthTotals[0]?.unanswered_month) || 0,
         duration_month: Number(monthTotals[0]?.duration_month) || 0,
       },
+      thirtyDaySummary: {
+        total_30d: Number(thirtyDayTotals[0]?.total_30d) || 0,
+        unique_30d: Number(thirtyDayTotals[0]?.unique_30d) || 0,
+        connected_30d: Number(thirtyDayTotals[0]?.connected_30d) || 0,
+        unanswered_30d: Number(thirtyDayTotals[0]?.unanswered_30d) || 0,
+        duration_30d: Number(thirtyDayTotals[0]?.duration_30d) || 0,
+      },
       counsellorDailyStats: counsellorStatsRows.map((c) => ({
         counsellor_name: c.counsellor_name,
         total_calls: Number(c.total_calls) || 0,
@@ -471,6 +502,8 @@ export async function GET(request) {
         week_unique_calls: Number(c.week_unique_calls) || 0,
         month_calls: Number(c.month_calls) || 0,
         month_unique_calls: Number(c.month_unique_calls) || 0,
+        thirty_day_calls: Number(c.thirty_day_calls) || 0,
+        thirty_day_unique_calls: Number(c.thirty_day_unique_calls) || 0,
         connected_calls: Number(c.connected_calls) || 0,
         missed_busy: Number(c.unanswered_calls) || 0,
         total_duration: Number(c.total_duration) || 0,
@@ -488,7 +521,9 @@ export async function GET(request) {
       })),
       dispositionBreakdown: dispositionRows.map((d) => ({
         disposition: d.disposition,
-        count: Number(d.count) || 0,
+        total_calls: Number(d.total_calls) || 0,
+        unique_leads: Number(d.unique_leads) || 0,
+        count: Number(d.total_calls) || 0,
       })),
       logs,
       counsellors: assignedCounsellorNames,

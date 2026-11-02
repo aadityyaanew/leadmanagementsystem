@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { useLeads } from "@/hooks/useLeads";
 import {
   ArrowUpDown,
   ArrowUp,
@@ -25,7 +24,6 @@ import { LEAD_STATUSES, COUNSELLORS, getLeadStatus } from "@/lib/constants";
 import { formatDate, formatRelativeTime, getInitials, cn } from "@/lib/utils";
 
 export function LeadsTable({
-
   leads,
   columnsVisibility,
   density = "default",
@@ -47,8 +45,8 @@ export function LeadsTable({
   pageSize,
   onPageChange,
   onPageSizeChange,
+  currentRoleKey = "ADMIN",
 }) {
-  const { currentRoleKey } = useLeads();
   const [counsellorOptions, setCounsellorOptions] = useState(COUNSELLORS);
 
   useEffect(() => {

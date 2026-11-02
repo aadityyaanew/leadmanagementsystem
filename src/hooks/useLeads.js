@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { INITIAL_LEADS } from "@/data/initialLeads";
 import { USER_ROLES } from "@/lib/constants";
 
@@ -19,10 +19,17 @@ export function useLeads() {
   const [isLoaded, setIsLoaded] = useState(false);
   const [currentRoleKey, setCurrentRoleKey] = useState("ADMIN");
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const leadsRef = useRef(leads);
 
-  // Fetch leads from MySQL backend API on mount
-  // Uses /api/crm/leads (role-scoped) when cookie session is available,
-  // falls back to /api/leads for backwards compat.
+  useEffect(() => {
+    leadsRef.current = leads;
+  }, [leads]);
+
+  useEffect(() => {
+    leadsRef.current = leads;
+  }, [leads]);
+
+
   const fetchLeadsFromDb = useCallback(async () => {
     try {
       // Try role-scoped endpoint first
@@ -213,42 +220,29 @@ export function useLeads() {
   const updateLead = useCallback(
     async (id, updatedFields) => {
       const now = new Date().toISOString();
+      const currentLead = leadsRef.current.find((item) => item.id === id);
 
-      let targetUpdatedLead = null;
-
-      setLeads((prev) => {
-        return prev.map((item) => {
-          if (item.id !== id) return item;
-
-          const timelineEvents = [...(item.timeline || [])];
-
-          // Check if status changed
-          if (updatedFields.status && updatedFields.status !== item.status) {
-            timelineEvents.unshift({
-              date: now,
-              event: "Status Updated",
-              detail: `Changed from '${item.status}' to '${updatedFields.status}'`,
-            });
-          }
-
-          // Check if counsellor changed
-          if (updatedFields.counsellor && updatedFields.counsellor !== item.counsellor) {
-            timelineEvents.unshift({
-              date: now,
-              event: "Counsellor Reassigned",
-              detail: `Reassigned from '${item.counsellor || "Unassigned"}' to '${updatedFields.counsellor}'`,
-            });
-          }
-
-          targetUpdatedLead = {
-            ...item,
-            ...updatedFields,
-            timeline: timelineEvents,
-          };
-
-          return targetUpdatedLead;
+      const timelineEvents = [...(currentLead?.timeline || [])];
+      if (updatedFields.status && updatedFields.status !== currentLead?.status) {
+        timelineEvents.unshift({
+          date: now,
+          event: "Status Updated",
+          detail: `Changed from '${currentLead?.status}' to '${updatedFields.status}'`,
         });
-      });
+      }
+      if (updatedFields.counsellor && updatedFields.counsellor !== currentLead?.counsellor) {
+        timelineEvents.unshift({
+          date: now,
+          event: "Counsellor Reassigned",
+          detail: `Reassigned from '${currentLead?.counsellor || "Unassigned"}' to '${updatedFields.counsellor}'`,
+        });
+      }
+
+      const mergedLead = currentLead
+        ? { ...currentLead, ...updatedFields, timeline: timelineEvents }
+        : { id, ...updatedFields, timeline: timelineEvents };
+
+      setLeads((prev) => prev.map((item) => (item.id === id ? mergedLead : item)));
 
       // API call to MySQL
       try {
@@ -257,7 +251,7 @@ export function useLeads() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             id,
-            updatedFields: targetUpdatedLead || updatedFields,
+            updatedFields: mergedLead,
           }),
         });
       } catch (err) {
@@ -301,54 +295,50 @@ export function useLeads() {
         ...followUpData,
       };
 
-      let fullUpdatedLead = null;
+      const currentLead = leadsRef.current.find((lead) => lead.id === leadId);
+      const updatedTimeline = [
+        {
+          date: now,
+          event: "Follow-up Logged",
+          detail: `${followUpData.mode || "Call"}: ${followUpData.outcome || "Follow-up completed"}`,
+        },
+        ...(currentLead?.timeline || []),
+      ];
 
-      setLeads((prev) => {
-        return prev.map((lead) => {
-          if (lead.id !== leadId) return lead;
-
-          const updatedTimeline = [
-            {
-              date: now,
-              event: "Follow-up Logged",
-              detail: `${followUpData.mode || "Call"}: ${followUpData.outcome || "Follow-up completed"}`,
-            },
-            ...(lead.timeline || []),
-          ];
-
-          fullUpdatedLead = {
-            ...lead,
-            status: followUpData.updateStatusTo || lead.status,
-            followUps: [newFollowUp, ...(lead.followUps || [])],
+      const updatedLead = currentLead
+        ? {
+            ...currentLead,
+            status: followUpData.updateStatusTo || currentLead.status,
+            followUps: [newFollowUp, ...(currentLead.followUps || [])],
             timeline: updatedTimeline,
-          };
+          }
+        : null;
 
-          return fullUpdatedLead;
-        });
-      });
+      if (updatedLead) {
+        setLeads((prev) => prev.map((lead) => (lead.id === leadId ? updatedLead : lead)));
+      }
 
       try {
-        if (fullUpdatedLead) {
-          await fetch("/api/leads", {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              id: leadId,
-              updatedFields: {
-                status: fullUpdatedLead.status,
-                followUps: fullUpdatedLead.followUps,
-                timeline: fullUpdatedLead.timeline,
-              },
-              followUpLog: {
-                counsellor: followUpData.counsellor,
-                mode: followUpData.mode,
-                outcome: followUpData.outcome,
-                disposition: followUpData.disposition,
-                notes: followUpData.notes,
-              },
-            }),
-          });
-        }
+        await fetch("/api/leads", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id: leadId,
+            updatedFields: {
+              status: updatedLead ? updatedLead.status : followUpData.updateStatusTo,
+              followUps: updatedLead ? updatedLead.followUps : [newFollowUp],
+              timeline: updatedTimeline,
+            },
+            followUpLog: {
+              counsellor: followUpData.counsellor || currentLead?.counsellor,
+              mode: followUpData.mode,
+              outcome: followUpData.outcome,
+              disposition: followUpData.disposition,
+              notes: followUpData.notes,
+              duration: followUpData.duration || 0,
+            },
+          }),
+        });
       } catch (err) {
         console.error("Error saving follow-up to MySQL:", err);
       }
@@ -367,45 +357,40 @@ export function useLeads() {
         text: noteText,
       };
 
-      let fullUpdatedLead = null;
+      const currentLead = leadsRef.current.find((lead) => lead.id === leadId);
+      const updatedTimeline = [
+        {
+          date: now,
+          event: "Note Added",
+          detail: `Note by ${newNote.author}`,
+        },
+        ...(currentLead?.timeline || []),
+      ];
 
-      setLeads((prev) => {
-        return prev.map((lead) => {
-          if (lead.id !== leadId) return lead;
-
-          const updatedTimeline = [
-            {
-              date: now,
-              event: "Note Added",
-              detail: `Note by ${newNote.author}`,
-            },
-            ...(lead.timeline || []),
-          ];
-
-          fullUpdatedLead = {
-            ...lead,
-            notes: [newNote, ...(lead.notes || [])],
+      const updatedLead = currentLead
+        ? {
+            ...currentLead,
+            notes: [newNote, ...(currentLead.notes || [])],
             timeline: updatedTimeline,
-          };
+          }
+        : null;
 
-          return fullUpdatedLead;
-        });
-      });
+      if (updatedLead) {
+        setLeads((prev) => prev.map((lead) => (lead.id === leadId ? updatedLead : lead)));
+      }
 
       try {
-        if (fullUpdatedLead) {
-          await fetch("/api/leads", {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              id: leadId,
-              updatedFields: {
-                notes: fullUpdatedLead.notes,
-                timeline: fullUpdatedLead.timeline,
-              },
-            }),
-          });
-        }
+        await fetch("/api/leads", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id: leadId,
+            updatedFields: {
+              notes: updatedLead ? updatedLead.notes : [newNote],
+              timeline: updatedTimeline,
+            },
+          }),
+        });
       } catch (err) {
         console.error("Error saving note to MySQL:", err);
       }

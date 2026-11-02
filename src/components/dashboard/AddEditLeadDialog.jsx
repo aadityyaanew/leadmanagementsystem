@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { useLeads } from "@/hooks/useLeads";
 import {
   AlertTriangle,
   User,
@@ -30,8 +29,8 @@ export function AddEditLeadDialog({
   editingLead = null,
   onSave,
   checkDuplicate,
+  currentRoleKey = "ADMIN",
 }) {
-  const { currentRoleKey } = useLeads();
   const [options, setOptions] = useState({
     colleges: [],
     courses: [],
