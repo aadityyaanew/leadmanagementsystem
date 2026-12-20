@@ -141,8 +141,19 @@ export async function POST(request) {
         );
       }
 
+      // If a User or System User token was saved, exchange it for this Page's own access_token
+      let effectivePageToken = token;
+      const pageTokenRes = await fetch(
+        `https://graph.facebook.com/v21.0/${encodeURIComponent(pageId)}?fields=access_token&access_token=${encodeURIComponent(token)}`,
+        { signal: AbortSignal.timeout(8000) }
+      );
+      const pageTokenData = await pageTokenRes.json().catch(() => ({}));
+      if (pageTokenRes.ok && pageTokenData?.access_token) {
+        effectivePageToken = pageTokenData.access_token;
+      }
+
       const res = await fetch(
-        `https://graph.facebook.com/v21.0/${encodeURIComponent(pageId)}/subscribed_apps?subscribed_fields=leadgen&access_token=${encodeURIComponent(token)}`,
+        `https://graph.facebook.com/v21.0/${encodeURIComponent(pageId)}/subscribed_apps?subscribed_fields=leadgen&access_token=${encodeURIComponent(effectivePageToken)}`,
         { method: "POST", signal: AbortSignal.timeout(8000) }
       );
       const data = await res.json().catch(() => ({}));
