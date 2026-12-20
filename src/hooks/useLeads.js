@@ -234,6 +234,21 @@ export function useLeads() {
         });
         if (res.ok) {
           const data = await res.json();
+          if (data.success && data.isDuplicate) {
+            setLeads((prev) =>
+              prev
+                .filter((item) => item.id !== newId)
+                .map((item) => (data.lead && item.id === data.lead.id ? data.lead : item))
+            );
+            return {
+              isDuplicate: true,
+              duplicateInfo: {
+                isDuplicate: true,
+                matchedLead: data.lead || { id: data.primaryLeadId },
+                matchType: "mobile/email",
+              },
+            };
+          }
           if (data.success && data.lead) {
             setLeads((prev) =>
               prev.map((item) => (item.id === newId ? data.lead : item))
@@ -657,7 +672,7 @@ export function useLeads() {
 
   // Bulk Upload with Distribution Mode
   const uploadBulkLeads = useCallback(
-    async (leadsArray, { unitIdentifier, mode = "distribute" }) => {
+    async (leadsArray, { unitIdentifier, unitIdentifiers = [], mode = "distribute", counsellorNames = [] }) => {
       try {
         const res = await fetch("/api/leads", {
           method: "POST",
@@ -666,7 +681,9 @@ export function useLeads() {
             action: "bulkUpload",
             leads: leadsArray,
             unitIdentifier,
+            unitIdentifiers,
             mode,
+            counsellorNames,
           }),
         });
         const data = await res.json();

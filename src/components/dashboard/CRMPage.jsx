@@ -140,8 +140,12 @@ export function CRMPage({ embedded = false }) {
 
   // Units and Distribution States
   const [availableUnits, setAvailableUnits] = useState([]);
+  const [availableCounsellors, setAvailableCounsellors] = useState([]);
   const [importFile, setImportFile] = useState(null);
   const [importUnit, setImportUnit] = useState("");
+  const [selectedImportUnits, setSelectedImportUnits] = useState([]);
+  const [importTargetType, setImportTargetType] = useState("unit"); // "unit" | "counsellors"
+  const [selectedImportCounsellors, setSelectedImportCounsellors] = useState([]);
   const [importMode, setImportMode] = useState("distribute"); // "distribute" | "upload_only"
   const [isImporting, setIsImporting] = useState(false);
   const [distributionSummary, setDistributionSummary] = useState(null);
@@ -155,6 +159,14 @@ export function CRMPage({ embedded = false }) {
       .then((data) => {
         if (isMounted && data.success && Array.isArray(data.units)) {
           setAvailableUnits(data.units);
+        }
+      })
+      .catch(() => {});
+    fetch("/api/crm/options")
+      .then((res) => res.json())
+      .then((data) => {
+        if (isMounted && data.success && Array.isArray(data.rawCounsellors)) {
+          setAvailableCounsellors(data.rawCounsellors);
         }
       })
       .catch(() => {});
@@ -265,8 +277,8 @@ export function CRMPage({ embedded = false }) {
 
         if (duplicateInfo?.isDuplicate) {
           addToast({
-            title: "Duplicate Lead Punched",
-            description: `Lead #${createdLead?.id || ""} created and linked to Primary Lead #${duplicateInfo?.matchedLead?.id || ""}.`,
+            title: "Duplicate Lead Blocked",
+            description: `Duplicate lead cannot be punched. Activity logged to Primary Lead #${duplicateInfo?.matchedLead?.id || ""} (${duplicateInfo?.matchedLead?.counsellor || "Owner"}).`,
             type: "warning",
             duration: 6000,
           });
@@ -457,12 +469,19 @@ export function CRMPage({ embedded = false }) {
   const handleImportCSV = useCallback((file) => {
     setImportFile(file);
     setImportMode("distribute");
+    setImportTargetType("unit");
+    setSelectedImportCounsellors([]);
     if (currentRoleKey === "ADMIN") {
-      setImportUnit(availableUnits[0]?.id || "");
+      const firstId = availableUnits[0]?.id;
+      setImportUnit(firstId || "");
+      setSelectedImportUnits(firstId ? [firstId] : []);
     } else if (session?.unit_id) {
       setImportUnit(session.unit_id);
+      setSelectedImportUnits([session.unit_id]);
     } else {
-      setImportUnit(availableUnits[0]?.id || "");
+      const firstId = availableUnits[0]?.id;
+      setImportUnit(firstId || "");
+      setSelectedImportUnits(firstId ? [firstId] : []);
     }
   }, [currentRoleKey, availableUnits, session]);
 
@@ -478,16 +497,34 @@ export function CRMPage({ embedded = false }) {
         return;
       }
 
-      const targetUnitId = importUnit || session?.unit_id || availableUnits[0]?.id;
-      if (!targetUnitId) {
-        addToast({ title: "Unit Required", description: "Please select a target unit for import.", type: "error" });
+      const useCounsellorsOnly =
+        currentRoleKey === "ADMIN" &&
+        importMode === "distribute" &&
+        importTargetType === "counsellors";
+
+      if (useCounsellorsOnly && selectedImportCounsellors.length === 0) {
+        addToast({ title: "Counsellors Required", description: "Please select at least one counsellor for Round Robin distribution.", type: "error" });
+        setIsImporting(false);
+        return;
+      }
+
+      const targetUnitsList = useCounsellorsOnly
+        ? []
+        : currentRoleKey === "ADMIN"
+        ? selectedImportUnits
+        : [importUnit || session?.unit_id || availableUnits[0]?.id].filter(Boolean);
+
+      if (!useCounsellorsOnly && targetUnitsList.length === 0) {
+        addToast({ title: "Unit Required", description: "Please select at least one target unit for import.", type: "error" });
         setIsImporting(false);
         return;
       }
 
       const summary = await uploadBulkLeads(rows, {
-        unitIdentifier: targetUnitId,
+        unitIdentifier: targetUnitsList[0] || null,
+        unitIdentifiers: targetUnitsList,
         mode: importMode,
+        counsellorNames: useCounsellorsOnly ? selectedImportCounsellors : [],
       });
 
       setDistributionSummary(summary);
@@ -502,7 +539,7 @@ export function CRMPage({ embedded = false }) {
     } finally {
       setIsImporting(false);
     }
-  }, [importFile, importUnit, importMode, session, availableUnits, uploadBulkLeads, addToast]);
+  }, [importFile, importUnit, selectedImportUnits, importMode, importTargetType, selectedImportCounsellors, currentRoleKey, session, availableUnits, uploadBulkLeads, addToast]);
 
   const handleDistributeUnassignedLeads = useCallback(async () => {
     setIsDistributing(true);
@@ -975,24 +1012,134 @@ export function CRMPage({ embedded = false }) {
               <span className="font-semibold text-slate-800 truncate max-w-[220px]">{importFile?.name}</span>
             </div>
 
-            {/* Target Unit Selection */}
+            {/* Target Unit or Counsellors Selection */}
+            {currentRoleKey === "ADMIN" && importMode === "distribute" && (
+              <div className="space-y-2">
+                <label className="block text-xs font-semibold text-slate-700">
+                  Distribute To
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setImportTargetType("unit")}
+                    className={`py-2 px-3 rounded-xl border text-xs font-semibold transition-all ${
+                      importTargetType === "unit"
+                        ? "bg-rose-50 border-[#8B1E1E] text-[#8B1E1E]"
+                        : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
+                    }`}
+                  >
+                    Specific Unit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setImportTargetType("counsellors")}
+                    className={`py-2 px-3 rounded-xl border text-xs font-semibold transition-all ${
+                      importTargetType === "counsellors"
+                        ? "bg-rose-50 border-[#8B1E1E] text-[#8B1E1E]"
+                        : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
+                    }`}
+                  >
+                    Specific Counsellors
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {currentRoleKey === "ADMIN" && importMode === "distribute" && importTargetType === "counsellors" ? (
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Select Counsellors (Round Robin)
+                </label>
+                <div className="max-h-40 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 space-y-1.5">
+                  {availableCounsellors.length === 0 ? (
+                    <p className="text-xs text-slate-400">No active counsellors found.</p>
+                  ) : (
+                    availableCounsellors.map((c) => {
+                      const checked = selectedImportCounsellors.includes(c.name);
+                      return (
+                        <label key={c.id || c.name} className="flex items-center gap-2 cursor-pointer text-xs text-slate-700">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() =>
+                              setSelectedImportCounsellors((prev) =>
+                                prev.includes(c.name)
+                                  ? prev.filter((n) => n !== c.name)
+                                  : [...prev, c.name]
+                              )
+                            }
+                            className="h-3.5 w-3.5 rounded border-slate-300 text-[#8B1E1E] focus:ring-[#8B1E1E]"
+                          />
+                          <span className="font-medium">{c.name}</span>
+                        </label>
+                      );
+                    })
+                  )}
+                </div>
+                <p className="text-[11px] text-slate-400 mt-1">
+                  Selected: {selectedImportCounsellors.length} counsellor(s) will receive leads sequentially via Round Robin.
+                </p>
+              </div>
+            ) : (
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Target Unit
-              </label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-xs font-semibold text-slate-700">
+                  Target Unit(s)
+                </label>
+                {currentRoleKey === "ADMIN" && availableUnits.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSelectedImportUnits(
+                        selectedImportUnits.length === availableUnits.length
+                          ? []
+                          : availableUnits.map((u) => u.id)
+                      )
+                    }
+                    className="text-[11px] font-semibold text-[#8B1E1E] hover:underline"
+                  >
+                    {selectedImportUnits.length === availableUnits.length ? "Clear All" : "Select All"}
+                  </button>
+                )}
+              </div>
               {currentRoleKey === "ADMIN" ? (
-                <select
-                  value={importUnit}
-                  onChange={(e) => setImportUnit(e.target.value)}
-                  className="w-full h-9 rounded-xl border border-slate-300 px-3 text-xs bg-white focus:border-[#8B1E1E] focus:outline-none focus:ring-1 focus:ring-[#8B1E1E]"
-                >
-                  <option value="" disabled>Select target unit</option>
-                  {availableUnits.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.name} {Boolean(u.round_robin_enabled) ? "(Round Robin Enabled)" : "(Manual Only)"}
-                    </option>
-                  ))}
-                </select>
+                <div className="max-h-40 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 space-y-1.5">
+                  {availableUnits.length === 0 ? (
+                    <p className="text-xs text-slate-400">No units found.</p>
+                  ) : (
+                    availableUnits.map((u) => {
+                      const checked = selectedImportUnits.includes(u.id);
+                      return (
+                        <label key={u.id} className="flex items-center justify-between gap-2 cursor-pointer text-xs text-slate-700 py-0.5">
+                          <span className="flex items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() =>
+                                setSelectedImportUnits((prev) =>
+                                  prev.includes(u.id)
+                                    ? prev.filter((id) => id !== u.id)
+                                    : [...prev, u.id]
+                                )
+                              }
+                              className="h-3.5 w-3.5 rounded border-slate-300 text-[#8B1E1E] focus:ring-[#8B1E1E]"
+                            />
+                            <span className="font-medium text-slate-800">{u.name}</span>
+                          </span>
+                          <span
+                            className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold border ${
+                              Boolean(u.round_robin_enabled)
+                                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                : "bg-amber-50 text-amber-700 border-amber-200"
+                            }`}
+                          >
+                            {Boolean(u.round_robin_enabled) ? "Round Robin" : "Manual"}
+                          </span>
+                        </label>
+                      );
+                    })
+                  )}
+                </div>
               ) : (
                 <div className="px-3 py-2 bg-purple-50 rounded-xl border border-purple-100 flex items-center justify-between">
                   <span className="text-xs font-semibold text-purple-900">
@@ -1004,7 +1151,11 @@ export function CRMPage({ embedded = false }) {
                 </div>
               )}
 
-              {selectedUnitObj && (
+              {currentRoleKey === "ADMIN" ? (
+                <p className="text-[11px] text-slate-400 mt-1.5">
+                  Selected: {selectedImportUnits.length} unit(s)
+                </p>
+              ) : selectedUnitObj && (
                 <div className="mt-2 flex items-center gap-2 text-[11px]">
                   <span className="text-slate-500">Distribution Setting:</span>
                   <span
@@ -1019,6 +1170,7 @@ export function CRMPage({ embedded = false }) {
                 </div>
               )}
             </div>
+            )}
 
             {/* Upload Options: Upload & Distribute vs Upload Only (Requirement 3) */}
             <div className="space-y-2 pt-1">
@@ -1081,7 +1233,13 @@ export function CRMPage({ embedded = false }) {
             <Button
               size="sm"
               onClick={handleConfirmImport}
-              disabled={isImporting || (!importUnit && currentRoleKey === "ADMIN")}
+              disabled={
+                isImporting ||
+                (currentRoleKey === "ADMIN" &&
+                  (importMode === "distribute" && importTargetType === "counsellors"
+                    ? selectedImportCounsellors.length === 0
+                    : selectedImportUnits.length === 0))
+              }
               className="bg-[#8B1E1E] hover:bg-[#6d1414] text-white"
             >
               {isImporting ? "Processing Import..." : importMode === "distribute" ? "Upload & Distribute" : "Upload Only"}

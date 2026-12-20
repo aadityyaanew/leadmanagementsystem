@@ -9,14 +9,16 @@ import {
   ConfirmDeleteModal, StatusBadge,
 } from "@/features/admin/components/ui";
 import { useToast } from "@/components/ui/Toast";
+import { LEAD_SOURCES } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 
-const EMPTY_FORM = { name: "", location: "", head_user_id: "", round_robin_enabled: 1 };
+const EMPTY_FORM = { name: "", location: "", head_user_id: "", round_robin_enabled: 1, allowed_sources: [] };
 
 export default function AdminUnitsPage() {
   const { addToast } = useToast();
   const [search, setSearch] = useState("");
   const [users, setUsers] = useState([]);
+  const [sources, setSources] = useState(LEAD_SOURCES);
 
   const {
     items: units, loading, modalOpen, setModalOpen, editItem,
@@ -29,8 +31,27 @@ export default function AdminUnitsPage() {
     fetch("/api/admin/users").then(r => r.json()).then(d => {
       if (isMounted && d.success) setUsers(d.users);
     }).catch(() => {});
+    fetch("/api/admin/sources").then(r => r.json()).then(d => {
+      if (isMounted && d.success && Array.isArray(d.sources) && d.sources.length > 0) {
+        const names = d.sources.filter(s => s.is_active !== 0).map(s => s.name);
+        setSources(Array.from(new Set([...names, ...LEAD_SOURCES])));
+      }
+    }).catch(() => {});
     return () => { isMounted = false; };
   }, []);
+
+  const toggleAllowedSource = (sourceName) => {
+    setForm((prev) => {
+      const current = Array.isArray(prev.allowed_sources) ? prev.allowed_sources : [];
+      const exists = current.includes(sourceName);
+      return {
+        ...prev,
+        allowed_sources: exists
+          ? current.filter((s) => s !== sourceName)
+          : [...current, sourceName],
+      };
+    });
+  };
 
   const handleSave = async () => {
     const result = await save((f) => { if (!f.name) return "Unit name is required"; });
@@ -101,6 +122,24 @@ export default function AdminUnitsPage() {
                     <span className="text-[11px] text-purple-700 font-medium">Head: {u.head_name}</span>
                   </div>
                 )}
+
+                {Array.isArray(u.allowed_sources) && u.allowed_sources.length > 0 && (
+                  <div className="px-3 py-2 bg-rose-50/40 rounded-xl border border-rose-100">
+                    <div className="text-[10px] font-semibold text-[#8B1E1E] uppercase tracking-wide mb-1">
+                      Permitted Lead Sources
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {u.allowed_sources.map((src) => (
+                        <span
+                          key={src}
+                          className="inline-flex items-center px-1.5 py-0.5 rounded bg-white text-[10px] font-medium text-slate-700 border border-rose-200/70"
+                        >
+                          {src}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="flex items-center gap-2 pt-3 border-t border-slate-100">
@@ -156,6 +195,27 @@ export default function AdminUnitsPage() {
                 When enabled, leads can be sequentially distributed among eligible active counsellors in this unit.
               </p>
             </div>
+          </FormField>
+          <FormField label="Permitted Lead Sources (Round Robin)">
+            <div className="max-h-40 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/60 p-2.5 space-y-1.5">
+              {sources.map((src) => {
+                const checked = Array.isArray(form.allowed_sources) && form.allowed_sources.includes(src);
+                return (
+                  <label key={src} className="flex items-center gap-2 cursor-pointer text-xs text-slate-700 hover:text-slate-900">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleAllowedSource(src)}
+                      className="h-3.5 w-3.5 rounded border-slate-300 text-[#8B1E1E] focus:ring-[#8B1E1E]"
+                    />
+                    <span className="font-medium">{src}</span>
+                  </label>
+                );
+              })}
+            </div>
+            <p className="text-[11px] text-slate-400 mt-1">
+              Leads arriving from checked sources will be routed to counsellors in this unit via Round Robin.
+            </p>
           </FormField>
           <ModalActions onCancel={() => setModalOpen(false)} onSave={handleSave} saving={saving} saveLabel={editItem ? "Update" : "Add Unit"} />
         </div>

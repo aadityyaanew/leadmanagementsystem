@@ -190,14 +190,22 @@ export async function POST(request) {
         return NextResponse.json({ success: false, error: "Unauthorized to upload leads" }, { status: 403 });
       }
 
-      const { leads, unitIdentifier, mode = "distribute" } = body;
+      const { leads, unitIdentifier, unitIdentifiers = [], mode = "distribute", counsellorNames = [] } = body;
       if (!Array.isArray(leads) || leads.length === 0) {
         return NextResponse.json({ success: false, error: "Leads must be a non-empty array" }, { status: 400 });
       }
 
       const targetUnit = unitIdentifier || (session.role === "UnitHead" ? session.unit_id : null);
-      if (!targetUnit) {
-        return NextResponse.json({ success: false, error: "Unit must be specified for upload" }, { status: 400 });
+      const targetUnitsList =
+        session.role === "Admin" && Array.isArray(unitIdentifiers) && unitIdentifiers.length > 0
+          ? unitIdentifiers
+          : targetUnit
+          ? [targetUnit]
+          : [];
+      const hasSelectedCounsellors =
+        session.role === "Admin" && Array.isArray(counsellorNames) && counsellorNames.length > 0;
+      if (targetUnitsList.length === 0 && !hasSelectedCounsellors) {
+        return NextResponse.json({ success: false, error: "Unit or counsellors must be specified for upload" }, { status: 400 });
       }
 
       // If Unit Head, verify target unit belongs to them
@@ -213,9 +221,11 @@ export async function POST(request) {
       const summary = await distributeBulkLeads({
         db,
         leads,
-        unitIdentifier: targetUnit,
+        unitIdentifier: targetUnitsList[0] || targetUnit,
+        unitIdentifiers: targetUnitsList,
         mode,
         actor,
+        counsellorNames: session.role === "Admin" ? counsellorNames : [],
       });
 
       return NextResponse.json({ success: true, summary });

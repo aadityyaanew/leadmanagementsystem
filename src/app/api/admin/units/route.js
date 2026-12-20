@@ -1,6 +1,17 @@
 import { NextResponse } from "next/server";
 import { getDbPool, initDatabase } from "@/lib/db";
 
+function parseAllowedSources(val) {
+  if (!val) return [];
+  if (Array.isArray(val)) return val;
+  try {
+    const parsed = JSON.parse(val);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 export async function GET() {
   try {
     await initDatabase();
@@ -12,7 +23,11 @@ export async function GET() {
        LEFT JOIN users usr ON u.head_user_id = usr.id 
        ORDER BY u.name ASC`
     );
-    return NextResponse.json({ success: true, units: rows });
+    const units = rows.map((u) => ({
+      ...u,
+      allowed_sources: parseAllowedSources(u.allowed_sources),
+    }));
+    return NextResponse.json({ success: true, units });
   } catch (error) {
     console.error("GET /api/admin/units error:", error);
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
@@ -24,17 +39,18 @@ export async function POST(request) {
     await initDatabase();
     const db = getDbPool();
     const body = await request.json();
-    const { name, location, head_user_id, round_robin_enabled = 1 } = body;
+    const { name, location, head_user_id, round_robin_enabled = 1, allowed_sources = [] } = body;
 
     if (!name) {
       return NextResponse.json({ success: false, error: "Unit name is required" }, { status: 400 });
     }
 
     const rrVal = round_robin_enabled === 0 || round_robin_enabled === false ? 0 : 1;
+    const sourcesJson = JSON.stringify(Array.isArray(allowed_sources) ? allowed_sources : []);
 
     const [result] = await db.query(
-      "INSERT INTO units (name, location, head_user_id, round_robin_enabled) VALUES (?, ?, ?, ?)",
-      [name, location || null, head_user_id || null, rrVal]
+      "INSERT INTO units (name, location, head_user_id, round_robin_enabled, allowed_sources) VALUES (?, ?, ?, ?, ?)",
+      [name, location || null, head_user_id || null, rrVal, sourcesJson]
     );
     return NextResponse.json({ success: true, id: result.insertId });
   } catch (error) {
@@ -48,7 +64,7 @@ export async function PUT(request) {
     await initDatabase();
     const db = getDbPool();
     const body = await request.json();
-    const { id, name, location, head_user_id, is_active, round_robin_enabled } = body;
+    const { id, name, location, head_user_id, is_active, round_robin_enabled, allowed_sources } = body;
 
     if (!id) {
       return NextResponse.json({ success: false, error: "id is required" }, { status: 400 });
@@ -65,6 +81,10 @@ export async function PUT(request) {
       const rrVal = round_robin_enabled === 0 || round_robin_enabled === false ? 0 : 1;
       updates.push("round_robin_enabled = ?");
       values.push(rrVal);
+    }
+    if (allowed_sources !== undefined) {
+      updates.push("allowed_sources = ?");
+      values.push(JSON.stringify(Array.isArray(allowed_sources) ? allowed_sources : []));
     }
 
     if (updates.length === 0) {

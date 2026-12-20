@@ -116,6 +116,7 @@ export async function initDatabase() {
       head_user_id INT,
       round_robin_enabled TINYINT(1) DEFAULT 1,
       last_assigned_counsellor_id INT DEFAULT NULL,
+      allowed_sources TEXT DEFAULT NULL,
       is_active TINYINT(1) DEFAULT 1,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
@@ -190,6 +191,7 @@ export async function initDatabase() {
   };
 
   await safeAddColumn("units", "round_robin_enabled TINYINT(1) DEFAULT 1");
+  await safeAddColumn("units", "allowed_sources TEXT DEFAULT NULL");
   await safeAddColumn("units", "last_assigned_counsellor_id INT DEFAULT NULL");
   await safeAddColumn("leads", "unit_id INT DEFAULT NULL");
   await safeAddColumn("leads", "counsellor_id INT DEFAULT NULL");

@@ -150,6 +150,142 @@ export async function checkLeadDuplicate(db, mobile, email, excludeLeadId = null
  * @param {string|null} [params.manualCounsellor] - Optional explicit counsellor override
  * @returns {Promise<object>}
  */
+export async function getPermittedUnitForSource(db, source) {
+  if (!source) return null;
+  const rawLower = String(source).trim().toLowerCase();
+  const normalizedLabelLower = getSourceIntegrationLabel(source).toLowerCase();
+
+  const [units] = await db.query(
+    `SELECT * FROM units WHERE is_active = 1 AND round_robin_enabled = 1 AND allowed_sources IS NOT NULL ORDER BY id ASC`
+  );
+
+  for (const u of units) {
+    let list = [];
+    try {
+      list = typeof u.allowed_sources === "string"
+        ? JSON.parse(u.allowed_sources)
+        : Array.isArray(u.allowed_sources)
+        ? u.allowed_sources
+        : [];
+    } catch {
+      list = [];
+    }
+    const matched = list.some((allowed) => {
+      const a = String(allowed || "").trim().toLowerCase();
+      if (!a) return false;
+      return (
+        a === rawLower ||
+        a === normalizedLabelLower ||
+        normalizedLabelLower.includes(a) ||
+        a.includes(rawLower)
+      );
+    });
+    if (matched) {
+      const counsellors = await getEligibleCounsellorsForUnit(db, u.id);
+      if (counsellors.length > 0) return u;
+    }
+  }
+  return null;
+}
+
+function parseJsonArray(val) {
+  if (!val) return [];
+  if (Array.isArray(val)) return val;
+  try {
+    const parsed = JSON.parse(val);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+async function recordDuplicateOnPrimaryLead({
+  db,
+  primaryLead,
+  incomingLead,
+  matchType,
+  actor,
+  defaultSource = "Direct Entry",
+}) {
+  const now = new Date().toISOString();
+  const rawSource = incomingLead?.source || defaultSource;
+  const sourceLabel = getSourceIntegrationLabel(rawSource);
+  const isLeadCms = String(rawSource || "").trim().toLowerCase() === "lead cms";
+
+  const primaryTimeline = parseJsonArray(primaryLead.timeline);
+  const primaryNotes = parseJsonArray(primaryLead.notes);
+
+  const extraParts = [];
+  if (incomingLead?.college && incomingLead.college !== primaryLead.college) {
+    extraParts.push(`College: ${incomingLead.college}`);
+  }
+  if (incomingLead?.course && incomingLead.course !== primaryLead.course) {
+    extraParts.push(`Course: ${incomingLead.course}`);
+  }
+  const extraInfo = extraParts.length > 0 ? ` (${extraParts.join(" • ")})` : "";
+
+  const newEvent = isLeadCms
+    ? {
+        date: now,
+        event: "Duplicate Punch Blocked",
+        detail: `Duplicate punch attempt via ${sourceLabel} (matched ${matchType}) was blocked. Primary owner: ${primaryLead.counsellor || "Unassigned"}.`,
+        actor,
+        source: sourceLabel,
+      }
+    : {
+        date: now,
+        event: `Duplicate Inquiry Re-captured (${sourceLabel})`,
+        detail: `Repeat inquiry received from ${sourceLabel} (matched ${matchType}) for ${primaryLead.counsellor || "Unassigned"}.${
+          primaryLead.status && primaryLead.status !== "New Lead"
+            ? ` Stage reset from '${primaryLead.status}' to 'New Lead'.`
+            : " Stage set to 'New Lead'."
+        }${extraInfo}`,
+        actor,
+        source: sourceLabel,
+      };
+
+  primaryTimeline.unshift(newEvent);
+
+  if (!isLeadCms && primaryLead.status && primaryLead.status !== "New Lead") {
+    primaryTimeline.unshift({
+      date: now,
+      event: "Status Updated (Re-captured)",
+      detail: `Changed from '${primaryLead.status}' to 'New Lead' via ${sourceLabel}`,
+      actor,
+      source: sourceLabel,
+    });
+  }
+
+  if (!isLeadCms) {
+    primaryNotes.unshift({
+      id: "note-" + Date.now() + "-" + Math.floor(Math.random() * 1000),
+      date: now,
+      author: sourceLabel,
+      text: `Re-captured inquiry via ${sourceLabel}${extraInfo}. Lead status automatically set to 'New Lead' for ${primaryLead.counsellor || "Unassigned"}.`,
+    });
+  }
+
+  const nextStatus = !isLeadCms ? "New Lead" : primaryLead.status || "New Lead";
+
+  await db.query(
+    `UPDATE leads 
+     SET duplicateCount = COALESCE(duplicateCount, 0) + 1,
+         status = ?,
+         timeline = ?,
+         notes = ?
+     WHERE id = ?`,
+    [nextStatus, JSON.stringify(primaryTimeline), JSON.stringify(primaryNotes), primaryLead.id]
+  );
+
+  return {
+    ...primaryLead,
+    status: nextStatus,
+    duplicateCount: (Number(primaryLead.duplicateCount) || 0) + 1,
+    timeline: primaryTimeline,
+    notes: primaryNotes,
+  };
+}
+
 export async function distributeSingleLead({
   db = getDbPool(),
   leadData,
@@ -157,95 +293,34 @@ export async function distributeSingleLead({
   actor = "System",
   manualCounsellor = null,
 }) {
-  const unit = await getUnitByIdOrName(db, unitIdentifier);
+  let unit = await getUnitByIdOrName(db, unitIdentifier);
+  if (!unit && !manualCounsellor && leadData?.source) {
+    unit = await getPermittedUnitForSource(db, leadData.source);
+  }
   const now = new Date().toISOString();
   const punchDate = leadData.punchDate ? new Date(leadData.punchDate) : new Date();
   const leadId = leadData.id || `LD-2026-${Math.floor(1000 + Math.random() * 9000)}`;
 
-  // Duplicate Check
+  // Duplicate Check — never insert duplicate lead; log on Primary Lead audit trail
   const dupCheck = await checkLeadDuplicate(db, leadData.mobile, leadData.email, leadData.id);
 
   if (dupCheck.isDuplicate && dupCheck.matchedLead) {
-    const primaryLead = dupCheck.matchedLead;
-    const duplicateLead = {
-      ...leadData,
-      id: leadId,
-      center: unit ? unit.name : leadData.center || null,
-      unit_id: unit ? unit.id : null,
-      counsellor: primaryLead.counsellor || null, // Linked to primary counsellor
-      leadType: "Duplicate",
-      duplicateOfId: primaryLead.id,
-      duplicateCount: 0,
-      punchDate,
-      notes: leadData.notes || [],
-      followUps: leadData.followUps || [],
-      timeline: [
-        {
-          date: now,
-          event: "Duplicate Lead Recorded",
-          detail: `Duplicate inquiry from ${getSourceIntegrationLabel(leadData.source)} linked to Primary Lead #${primaryLead.id} (matched via ${dupCheck.matchType}).`,
-          actor,
-          source: getSourceIntegrationLabel(leadData.source),
-        },
-      ],
-    };
-
-    // Save duplicate lead
-    await db.query(
-      `INSERT INTO leads (
-        id, name, email, mobile, college, course, center, counsellor,
-        status, leadType, source, duplicateOfId, duplicateCount,
-        punchDate, notes, followUps, timeline, unit_id, counsellor_id
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        duplicateLead.id,
-        duplicateLead.name,
-        duplicateLead.email || null,
-        duplicateLead.mobile || null,
-        duplicateLead.college || null,
-        duplicateLead.course || null,
-        duplicateLead.center || null,
-        duplicateLead.counsellor || null,
-        duplicateLead.status || "New Lead",
-        "Duplicate",
-        duplicateLead.source || null,
-        primaryLead.id,
-        0,
-        punchDate,
-        JSON.stringify(duplicateLead.notes || []),
-        JSON.stringify(duplicateLead.followUps || []),
-        JSON.stringify(duplicateLead.timeline || []),
-        duplicateLead.unit_id || null,
-        null,
-      ]
-    );
-
-    // Update primary lead duplicate count and timeline
-    await db.query(
-      `UPDATE leads 
-       SET duplicateCount = duplicateCount + 1,
-           timeline = JSON_ARRAY_APPEND(
-             COALESCE(timeline, '[]'),
-             '$',
-             CAST(? AS JSON)
-           )
-       WHERE id = ?`,
-      [
-        JSON.stringify({
-          date: now,
-          event: "Duplicate Inquiry Linked",
-          detail: `Duplicate inquiry #${duplicateLead.id} received via ${duplicateLead.source || "inquiry"}`,
-        }),
-        primaryLead.id,
-      ]
-    );
+    const updatedPrimary = await recordDuplicateOnPrimaryLead({
+      db,
+      primaryLead: dupCheck.matchedLead,
+      incomingLead: leadData,
+      matchType: dupCheck.matchType,
+      actor,
+      defaultSource: "Direct Entry",
+    });
 
     return {
       success: true,
       isDuplicate: true,
-      lead: duplicateLead,
-      primaryLeadId: primaryLead.id,
-      assignedCounsellor: duplicateLead.counsellor,
+      duplicateBlocked: true,
+      lead: updatedPrimary,
+      primaryLeadId: updatedPrimary.id,
+      assignedCounsellor: updatedPrimary.counsellor,
     };
   }
 
@@ -376,26 +451,70 @@ export async function distributeBulkLeads({
   db = getDbPool(),
   leads = [],
   unitIdentifier,
+  unitIdentifiers = [],
   mode = "distribute",
   actor = "System",
+  counsellorNames = [],
 }) {
-  const unit = await getUnitByIdOrName(db, unitIdentifier);
-  if (!unit) {
+  const rawUnitIds = Array.isArray(unitIdentifiers) && unitIdentifiers.length > 0
+    ? unitIdentifiers
+    : unitIdentifier
+    ? [unitIdentifier]
+    : [];
+
+  const targetUnits = [];
+  for (const uid of rawUnitIds) {
+    const resolved = await getUnitByIdOrName(db, uid);
+    if (resolved && !targetUnits.some((u) => u.id === resolved.id)) {
+      targetUnits.push(resolved);
+    }
+  }
+  const unit = targetUnits[0] || null;
+  const selectedCounsellors = Array.isArray(counsellorNames)
+    ? counsellorNames.map((n) => String(n || "").trim()).filter(Boolean)
+    : [];
+
+  if (targetUnits.length === 0 && selectedCounsellors.length === 0) {
     throw new Error(`Target Unit "${unitIdentifier}" not found.`);
   }
 
   const isDistribute = mode === "distribute";
-  const rrEnabled = Boolean(unit.round_robin_enabled);
+  const rrEnabled = targetUnits.length > 0
+    ? targetUnits.some((u) => Boolean(u.round_robin_enabled))
+    : true;
 
-  // Fetch active eligible counsellors
+  // Fetch active eligible counsellors (either explicit list or across all selected units)
   let eligibleCounsellors = [];
-  if (isDistribute && rrEnabled) {
-    eligibleCounsellors = await getEligibleCounsellorsForUnit(db, unit.id);
+  if (isDistribute && selectedCounsellors.length > 0) {
+    const ph = selectedCounsellors.map(() => "?").join(", ");
+    const [rows] = await db.query(
+      `SELECT u.id, u.name, u.employee_id, u.unit_id, un.name AS unit_name
+       FROM users u
+       LEFT JOIN units un ON u.unit_id = un.id
+       WHERE u.role = 'Counsellor' AND u.is_active = 1 AND u.name IN (${ph})
+       ORDER BY u.id ASC`,
+      selectedCounsellors
+    );
+    eligibleCounsellors = rows;
+  } else if (isDistribute && rrEnabled && targetUnits.length > 0) {
+    const rrUnitIds = targetUnits.filter((u) => Boolean(u.round_robin_enabled)).map((u) => u.id);
+    if (rrUnitIds.length > 0) {
+      const ph = rrUnitIds.map(() => "?").join(", ");
+      const [rows] = await db.query(
+        `SELECT u.id, u.name, u.employee_id, u.unit_id, un.name AS unit_name
+         FROM users u
+         LEFT JOIN units un ON u.unit_id = un.id
+         WHERE u.role = 'Counsellor' AND u.is_active = 1 AND u.unit_id IN (${ph})
+         ORDER BY u.id ASC`,
+        rrUnitIds
+      );
+      eligibleCounsellors = rows;
+    }
   }
 
   // Determine starting rotation index
   let currentRotationIndex = 0;
-  if (eligibleCounsellors.length > 0 && unit.last_assigned_counsellor_id) {
+  if (eligibleCounsellors.length > 0 && unit?.last_assigned_counsellor_id) {
     const lastIdx = eligibleCounsellors.findIndex(
       (c) => c.id === unit.last_assigned_counsellor_id
     );
@@ -411,7 +530,7 @@ export async function distributeBulkLeads({
   let totalDuplicates = 0;
   const assignmentsByCounsellor = {};
   const processedLeads = [];
-  let lastAssignedId = unit.last_assigned_counsellor_id;
+  let lastAssignedId = unit?.last_assigned_counsellor_id || null;
 
   const now = new Date().toISOString();
 
@@ -420,90 +539,20 @@ export async function distributeBulkLeads({
     const punchDate = row.punchDate ? new Date(row.punchDate) : new Date();
     const leadId = row.id || `LD-2026-${Math.floor(1000 + Math.random() * 9000)}`;
 
-    // 1. Check duplicate
+    // 1. Check duplicate — never insert duplicate lead; log on Primary Lead audit trail
     const dupCheck = await checkLeadDuplicate(db, row.mobile, row.email);
 
     if (dupCheck.isDuplicate && dupCheck.matchedLead) {
       totalDuplicates++;
-      const primaryLead = dupCheck.matchedLead;
-      const dupLead = {
-        ...row,
-        id: leadId,
-        center: unit.name,
-        unit_id: unit.id,
-        counsellor: primaryLead.counsellor || null,
-        leadType: "Duplicate",
-        duplicateOfId: primaryLead.id,
-        duplicateCount: 0,
-        punchDate,
-        notes: row.notes || [],
-        followUps: row.followUps || [],
-        timeline: [
-          {
-            date: now,
-            event: "Duplicate Lead Recorded",
-            detail: `Bulk upload from ${getSourceIntegrationLabel(row.source || "CSV Import")} detected duplicate of Primary Lead #${primaryLead.id} (${dupCheck.matchType}).`,
-            actor,
-            source: getSourceIntegrationLabel(row.source || "CSV Import"),
-          },
-        ],
-      };
-
-      await db.query(
-        `INSERT INTO leads (
-          id, name, email, mobile, college, course, center, counsellor,
-          status, leadType, source, duplicateOfId, duplicateCount,
-          punchDate, notes, followUps, timeline, unit_id, counsellor_id
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          dupLead.id,
-          dupLead.name,
-          dupLead.email || null,
-          dupLead.mobile || null,
-          dupLead.college || null,
-          dupLead.course || null,
-          dupLead.center,
-          dupLead.counsellor,
-          dupLead.status || "New Lead",
-          "Duplicate",
-          dupLead.source || "CSV Import",
-          primaryLead.id,
-          0,
-          punchDate,
-          JSON.stringify(dupLead.notes || []),
-          JSON.stringify(dupLead.followUps || []),
-          JSON.stringify(dupLead.timeline || []),
-          unit.id,
-          primaryLead.counsellor_id || null,
-        ]
-      );
-
-      // Increment duplicate count on primary lead and append timeline
-      let primaryTimeline = [];
-      try {
-        if (primaryLead.timeline) {
-          primaryTimeline = typeof primaryLead.timeline === "string"
-            ? JSON.parse(primaryLead.timeline)
-            : (Array.isArray(primaryLead.timeline) ? primaryLead.timeline : []);
-        }
-      } catch {
-        primaryTimeline = [];
-      }
-      primaryTimeline.push({
-        date: now,
-        event: "Duplicate Inquiry Linked",
-        detail: `Bulk upload added duplicate lead #${dupLead.id}`,
+      const updatedPrimary = await recordDuplicateOnPrimaryLead({
+        db,
+        primaryLead: dupCheck.matchedLead,
+        incomingLead: row,
+        matchType: dupCheck.matchType,
+        actor,
+        defaultSource: "CSV Import",
       });
-
-      await db.query(
-        `UPDATE leads 
-         SET duplicateCount = duplicateCount + 1,
-             timeline = ?
-         WHERE id = ?`,
-        [JSON.stringify(primaryTimeline), primaryLead.id]
-      );
-
-      processedLeads.push(dupLead);
+      processedLeads.push(updatedPrimary);
       continue;
     }
 
@@ -536,12 +585,20 @@ export async function distributeBulkLeads({
         date: now,
         event: "Lead Stored as Unassigned",
         detail: isDistribute && !rrEnabled
-          ? `Unit "${unit.name}" has Round Robin disabled; lead saved as unassigned for manual distribution.`
+          ? `Unit "${unit?.name || "Target"}" has Round Robin disabled; lead saved as unassigned for manual distribution.`
           : isDistribute && eligibleCounsellors.length === 0
-            ? `No active eligible counsellors in unit "${unit.name}"; lead saved as unassigned.`
-            : `Uploaded as Unassigned in "${unit.name}" by ${actor}.`,
+            ? `No active eligible counsellors found; lead saved as unassigned.`
+            : `Uploaded as Unassigned in "${unit?.name || "System"}" by ${actor}.`,
       };
     }
+
+    const pickedObj =
+      assignedCounsellor && eligibleCounsellors.length > 0
+        ? eligibleCounsellors.find((c) => c.name === assignedCounsellor)
+        : null;
+    const roundRobinUnit = targetUnits.length > 0 ? targetUnits[i % targetUnits.length] : null;
+    const resolvedUnitName = pickedObj?.unit_name || roundRobinUnit?.name || unit?.name || row.center || null;
+    const resolvedUnitId = pickedObj?.unit_id || roundRobinUnit?.id || unit?.id || null;
 
     const bulkSourceLabel = getSourceIntegrationLabel(row.source || "CSV Import");
     const timeline = [
@@ -558,8 +615,8 @@ export async function distributeBulkLeads({
     const leadRecord = {
       ...row,
       id: leadId,
-      center: unit.name,
-      unit_id: unit.id,
+      center: resolvedUnitName,
+      unit_id: resolvedUnitId,
       counsellor: assignedCounsellor,
       counsellor_id: assignedCounsellorId,
       leadType: "Primary",

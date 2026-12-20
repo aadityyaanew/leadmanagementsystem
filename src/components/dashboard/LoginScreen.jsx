@@ -37,17 +37,17 @@ export function LoginScreen({ onLogin }) {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-rose-50/20 to-slate-100 flex items-center justify-center p-4 relative overflow-hidden">
-      {/* Decorative background glows */}
-      <div className="absolute top-1/4 -left-32 w-96 h-96 bg-[#8B1E1E]/5 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute bottom-1/4 -right-32 w-96 h-96 bg-amber-500/5 rounded-full blur-3xl pointer-events-none" />
+    <div className="min-h-screen bg-gradient-to-br from-[#1d0507] via-[#36090c] to-[#160304] flex items-center justify-center p-4 sm:p-6 relative overflow-hidden">
+      {/* Subtle grid & radial glow matching portal aesthetic */}
+      <div className="absolute inset-0 bg-[linear-gradient(to_right,rgba(255,255,255,0.035)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.035)_1px,transparent_1px)] bg-[size:38px_38px] pointer-events-none" />
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[520px] h-[520px] bg-[#8B1E1E]/25 rounded-full blur-3xl pointer-events-none" />
 
-      <div className="relative w-full max-w-md">
+      <div className="relative w-full max-w-[430px]">
         {/* Main Card */}
-        <div className="bg-white/95 backdrop-blur-xl p-8 sm:p-10 rounded-3xl shadow-2xl border border-slate-200/80 transition-all">
+        <div className="bg-white p-7 sm:p-10 rounded-3xl shadow-[0_25px_70px_-15px_rgba(0,0,0,0.65)] border border-white/15 transition-all">
           {/* Brand & Header */}
-          <div className="text-center mb-8">
-            <div className="inline-flex items-center justify-center p-3 rounded-2xl bg-white shadow-sm border border-slate-100 mb-5">
+          <div className="text-center mb-7">
+            <div className="inline-flex items-center justify-center p-3 rounded-2xl bg-rose-50/60 shadow-2xs border border-rose-100 mb-4">
               <img
                 src="/logo.jpeg"
                 alt="CMS Logo"
@@ -55,15 +55,12 @@ export function LoginScreen({ onLogin }) {
               />
             </div>
 
-
-            <p className="text-sm text-slate-500 mt-2 font-medium">
+            <p className="text-sm text-slate-500 mt-1 font-medium">
               Sign in to your CMS
             </p>
-
-
           </div>
 
-          <form onSubmit={handleLogin} className="space-y-5">
+          <form onSubmit={handleLogin} className="space-y-4">
             {error && (
               <div className="p-3.5 bg-red-50 text-red-700 text-xs sm:text-sm rounded-xl border border-red-200/80 flex items-start gap-2.5 animate-in fade-in slide-in-from-top-1">
                 <AlertCircle className="h-4 w-4 text-red-600 flex-shrink-0 mt-0.5" />
@@ -73,7 +70,7 @@ export function LoginScreen({ onLogin }) {
 
             {/* Login ID field */}
             <div className="space-y-1.5">
-              <label className="text-xs font-bold uppercase tracking-wider text-slate-700 block">
+              <label className="text-xs font-semibold text-slate-700 block">
                 Login ID
               </label>
               <div className="relative">
@@ -85,20 +82,17 @@ export function LoginScreen({ onLogin }) {
                   required
                   autoFocus
                   autoComplete="username"
-                  className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 bg-slate-50/50 hover:bg-white focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#8B1E1E]/30 focus:border-[#8B1E1E] transition-all text-sm text-slate-800 placeholder:text-slate-400 font-medium"
+                  className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200/90 bg-[#EDF3FE] hover:bg-[#E7EFFD] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#8B1E1E]/25 focus:border-[#8B1E1E] transition-all text-sm text-slate-800 placeholder:text-slate-400 font-medium"
                   placeholder="Enter Employee ID or Email"
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
                 />
               </div>
-              <p className="text-[11px] text-slate-400 pl-1">
-
-              </p>
             </div>
 
             {/* Password field */}
             <div className="space-y-1.5">
-              <label className="text-xs font-bold uppercase tracking-wider text-slate-700 block">
+              <label className="text-xs font-semibold text-slate-700 block">
                 Password
               </label>
               <div className="relative">
@@ -109,7 +103,7 @@ export function LoginScreen({ onLogin }) {
                   type={showPassword ? "text" : "password"}
                   required
                   autoComplete="current-password"
-                  className="w-full pl-10 pr-11 py-3 rounded-xl border border-slate-200 bg-slate-50/50 hover:bg-white focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#8B1E1E]/30 focus:border-[#8B1E1E] transition-all text-sm text-slate-800 placeholder:text-slate-400 font-medium"
+                  className="w-full pl-10 pr-11 py-3 rounded-xl border border-slate-200/90 bg-[#EDF3FE] hover:bg-[#E7EFFD] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#8B1E1E]/25 focus:border-[#8B1E1E] transition-all text-sm text-slate-800 placeholder:text-slate-400 font-medium"
                   placeholder="••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -129,7 +123,7 @@ export function LoginScreen({ onLogin }) {
             <Button
               type="submit"
               disabled={loading}
-              className="w-full py-6 mt-2 text-sm sm:text-base font-semibold shadow-lg shadow-[#8B1E1E]/20 bg-[#8B1E1E] hover:bg-[#6d1414] active:scale-[0.99] text-white transition-all rounded-xl disabled:opacity-70 flex items-center justify-center gap-2"
+              className="w-full py-6 mt-2 text-sm sm:text-base font-semibold shadow-lg shadow-[#8B1E1E]/30 bg-gradient-to-r from-[#A31C24] via-[#8B1E1E] to-[#6E0D12] hover:from-[#8B1E1E] hover:to-[#56090D] active:scale-[0.99] text-white transition-all rounded-xl disabled:opacity-70 flex items-center justify-center gap-2"
             >
               {loading ? (
                 <span>Authenticating...</span>
@@ -143,7 +137,7 @@ export function LoginScreen({ onLogin }) {
           </form>
 
           {/* Footer note */}
-          <div className="mt-8 pt-5 border-t border-slate-100 text-center">
+          <div className="mt-7 pt-5 border-t border-slate-100 text-center">
             <p className="text-[11px] text-slate-400 flex items-center justify-center gap-1.5 font-medium">
               <Shield className="h-3.5 w-3.5 text-slate-400" />
               <span>Unified Secure Access Portal · CompareDegree LMS</span>
