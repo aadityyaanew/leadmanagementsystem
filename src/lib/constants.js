@@ -207,6 +207,7 @@ const currentYear = new Date().getFullYear();
 
 
 export const LEAD_SOURCES = [
+  "Lead CMS",
   "Meta Integration",
   "Website Integration",
   "Google Ads Integration",

@@ -10,6 +10,7 @@ import {
   Menu,
   X,
   TrendingUp,
+  LogOut,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -159,21 +160,18 @@ export function Header({
                 Change Password / Profile
               </Link>
             </div>
-            {currentRoleKey !== "ADMIN" && (
-              <>
-                <DropdownMenuSeparator />
-                <div className="px-2 pb-1">
-                  <Button 
-                    variant="outline" 
-                    size="sm" 
-                    className="w-full text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700"
-                    onClick={onLogout}
-                  >
-                    Logout
-                  </Button>
-                </div>
-              </>
-            )}
+            <DropdownMenuSeparator />
+            <div className="px-2 pb-1">
+              <Button 
+                variant="outline" 
+                size="sm" 
+                className="w-full text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700 gap-1.5"
+                onClick={onLogout}
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span>Logout</span>
+              </Button>
+            </div>
           </DropdownMenu>
 
           {/* Quick Add Lead Primary Button */}
@@ -218,6 +216,19 @@ export function Header({
               <span>Admin Panel</span>
             </Link>
           )}
+          <div className="pt-1.5 mt-1.5 border-t border-slate-100">
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onLogout?.();
+              }}
+              className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-red-600 hover:bg-red-50 transition-colors"
+            >
+              <LogOut className="h-4 w-4 text-red-500" />
+              <span>Logout</span>
+            </button>
+          </div>
         </div>
       )}
     </header>

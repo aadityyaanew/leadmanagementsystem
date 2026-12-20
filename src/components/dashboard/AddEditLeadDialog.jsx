@@ -65,7 +65,6 @@ export function AddEditLeadDialog({
     status: "New Lead",
     source: LEAD_SOURCES[0],
     city: "New Delhi",
-    notesText: "",
   });
 
   const [errors, setErrors] = useState({});
@@ -88,7 +87,10 @@ export function AddEditLeadDialog({
             rawUnits: data.rawUnits || [],
             counsellors: data.counsellors || [],
             rawCounsellors: data.rawCounsellors || [],
-            sources: data.sources && data.sources.length > 0 ? data.sources : LEAD_SOURCES,
+            sources: (() => {
+              const base = data.sources && data.sources.length > 0 ? data.sources : LEAD_SOURCES;
+              return base.includes("Lead CMS") ? base : ["Lead CMS", ...base];
+            })(),
           });
         }
       })
@@ -130,7 +132,7 @@ export function AddEditLeadDialog({
 
   // Initialize form when editing or opening
   useEffect(() => {
-    const defaultSource = (options.sources && options.sources[0]) || LEAD_SOURCES[0];
+    const defaultSource = "Lead CMS";
 
     if (editingLead) {
       setFormData({
@@ -144,7 +146,6 @@ export function AddEditLeadDialog({
         status: editingLead.status || "New Lead",
         source: editingLead.source || defaultSource,
         city: editingLead.city || "New Delhi",
-        notesText: "",
       });
       setDuplicateMatch(null);
     } else {
@@ -159,12 +160,11 @@ export function AddEditLeadDialog({
         status: "New Lead",
         source: defaultSource,
         city: "New Delhi",
-        notesText: "",
       });
       setDuplicateMatch(null);
     }
     setErrors({});
-  }, [editingLead, open, isCounsellor, isUnitHead, session, options.sources]);
+  }, [editingLead, open, isCounsellor, isUnitHead, session]);
 
   // Real-time duplicate check when mobile or email changes
   useEffect(() => {
@@ -223,20 +223,16 @@ export function AddEditLeadDialog({
 
     const payload = {
       ...formData,
-      counsellor: enforcedCounsellor,
-      center: enforcedCenter,
-      ...(formData.notesText.trim()
+      ...(!isEditing ? { source: "Lead CMS" } : {}),
+      ...(isEditing && isCounsellor
         ? {
-            notes: [
-              {
-                id: "note-" + Date.now(),
-                author: enforcedCounsellor || session?.name || "Compare Degree Admissions Desk",
-                date: new Date().toISOString(),
-                text: formData.notesText.trim(),
-              },
-            ],
+            mobile: editingLead.mobile,
+            email: editingLead.email,
+            source: editingLead.source,
           }
         : {}),
+      counsellor: enforcedCounsellor,
+      center: enforcedCenter,
     };
 
     onSave(payload);
@@ -379,7 +375,10 @@ export function AddEditLeadDialog({
             {/* Mobile Number */}
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Mobile Number <span className="text-rose-600">*</span>
+                Mobile Number <span className="text-rose-600">*</span>{" "}
+                {isEditing && isCounsellor && (
+                  <span className="text-[11px] font-normal text-slate-400">(Locked)</span>
+                )}
               </label>
               <Input
                 placeholder="+91 98765 43210"
@@ -387,6 +386,7 @@ export function AddEditLeadDialog({
                 onChange={(e) => handleChange("mobile", e.target.value)}
                 error={errors.mobile}
                 startIcon={Phone}
+                disabled={isEditing && isCounsellor}
               />
               {errors.mobile && (
                 <p className="text-rose-600 text-xs mt-1">{errors.mobile}</p>
@@ -396,7 +396,10 @@ export function AddEditLeadDialog({
             {/* Email ID */}
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Email Address <span className="text-rose-600">*</span>
+                Email Address <span className="text-rose-600">*</span>{" "}
+                {isEditing && isCounsellor && (
+                  <span className="text-[11px] font-normal text-slate-400">(Locked)</span>
+                )}
               </label>
               <Input
                 type="email"
@@ -405,6 +408,7 @@ export function AddEditLeadDialog({
                 onChange={(e) => handleChange("email", e.target.value)}
                 error={errors.email}
                 startIcon={Mail}
+                disabled={isEditing && isCounsellor}
               />
               {errors.email && (
                 <p className="text-rose-600 text-xs mt-1">{errors.email}</p>
@@ -538,15 +542,22 @@ export function AddEditLeadDialog({
               </div>
             )}
 
-            {/* Lead Source (Dynamic - configured by Admin) */}
+            {/* Lead Source (Default Lead CMS & locked during punch) */}
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Lead Acquisition Source
+                Lead Acquisition Source{" "}
+                {(!isEditing || isCounsellor) && (
+                  <span className="text-[11px] font-normal text-slate-400">(Locked)</span>
+                )}
               </label>
               <Select
-                value={formData.source}
+                value={!isEditing ? "Lead CMS" : formData.source}
                 onChange={(e) => handleChange("source", e.target.value)}
+                disabled={!isEditing || isCounsellor}
               >
+                {formData.source && !options.sources.includes(formData.source) && (
+                  <option value={formData.source}>{formData.source}</option>
+                )}
                 {options.sources.map((s) => (
                   <option key={s} value={s}>
                     {s}
@@ -554,20 +565,6 @@ export function AddEditLeadDialog({
                 ))}
               </Select>
             </div>
-
-            {/* Initial Note (for Add mode) */}
-            {!isEditing && (
-              <div className="md:col-span-2">
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Initial Counsellor Remark / Notes
-                </label>
-                <Input
-                  placeholder="e.g. Student seeking merit scholarship details"
-                  value={formData.notesText}
-                  onChange={(e) => handleChange("notesText", e.target.value)}
-                />
-              </div>
-            )}
           </div>
 
           <DialogFooter>

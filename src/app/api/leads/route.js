@@ -432,7 +432,7 @@ export async function PUT(request) {
 
     // Verify existing lead ownership
     const [existingRows] = await db.query(
-      "SELECT id, name, mobile, counsellor, center, unit_id FROM leads WHERE id = ? LIMIT 1",
+      "SELECT id, name, mobile, email, source, counsellor, center, unit_id FROM leads WHERE id = ? LIMIT 1",
       [id]
     );
     if (existingRows.length === 0) {
@@ -450,6 +450,10 @@ export async function PUT(request) {
       if (updatedFields.counsellor && updatedFields.counsellor !== userName) {
         return NextResponse.json({ success: false, error: "Counselors cannot reassign leads" }, { status: 403 });
       }
+      // Counsellor cannot edit mobile, email, or lead acquisition source
+      delete updatedFields.mobile;
+      delete updatedFields.email;
+      delete updatedFields.source;
     }
 
     // Unit Head restrictions
