@@ -21,10 +21,11 @@ import { Badge } from "@/components/ui/Badge";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { DropdownMenu, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from "@/components/ui/Dropdown";
 import { LEAD_STATUSES, COUNSELLORS, getLeadStatus } from "@/lib/constants";
-import { formatDate, formatRelativeTime, getInitials, cn, maskPhone, maskEmail } from "@/lib/utils";
+import { formatDate, formatRelativeTime, getInitials, cn, maskPhone, maskEmail, getLastActivityDate } from "@/lib/utils";
 
 export function LeadsTable({
   leads,
+  maskContact = false,
   columnsVisibility,
   density = "default",
   sortConfig,
@@ -183,7 +184,7 @@ export function LeadsTable({
 
                       <div className="flex items-center gap-2 mt-0.5 text-xs">
                         <span className="font-mono font-semibold text-slate-800">
-                          {Boolean(lead.is_masked) && currentRoleKey === "COUNSELLOR"
+                          {(maskContact || Boolean(lead.is_masked)) && currentRoleKey === "COUNSELLOR"
                             ? maskPhone(lead.mobile)
                             : lead.mobile}
                         </span>
@@ -282,6 +283,19 @@ export function LeadsTable({
                 </th>
               )}
 
+              {/* Last Activity Date & Time */}
+              {columnsVisibility.lastActivity && (
+                <th
+                  onClick={() => onSort("lastActivity")}
+                  className="py-3 px-3.5 cursor-pointer hover:bg-slate-100/70 transition-colors group select-none min-w-[165px]"
+                >
+                  <div className="flex items-center gap-1.5">
+                    <span>Last Activity</span>
+                    {getSortIcon("lastActivity")}
+                  </div>
+                </th>
+              )}
+
               {/* Mobile Number */}
               {columnsVisibility.mobile && (
                 <th className="py-3 px-3.5 min-w-[140px]">Mobile Number</th>
@@ -371,7 +385,7 @@ export function LeadsTable({
             {paginatedLeads.length === 0 ? (
               <tr>
                 <td
-                  colSpan={14}
+                  colSpan={15}
                   className="py-12 text-center text-slate-500"
                 >
                   <div className="flex flex-col items-center justify-center max-w-sm mx-auto">
@@ -452,12 +466,29 @@ export function LeadsTable({
                       </td>
                     )}
 
+                    {/* Last Activity Date & Time */}
+                    {columnsVisibility.lastActivity && (() => {
+                      const lastActivity = getLastActivityDate(lead);
+                      return (
+                        <td className={densityStyles[density]}>
+                          <div className="text-slate-800 font-medium">
+                            {lastActivity ? formatDate(lastActivity) : "N/A"}
+                          </div>
+                          {lastActivity && (
+                            <div className="text-[11px] text-slate-500">
+                              {formatRelativeTime(lastActivity)}
+                            </div>
+                          )}
+                        </td>
+                      );
+                    })()}
+
                     {/* Mobile Number with Call trigger */}
                     {columnsVisibility.mobile && (
                       <td className={densityStyles[density]}>
                         <div className="flex items-center gap-1.5">
                           <span className="font-mono text-slate-800 font-medium">
-                            {Boolean(lead.is_masked) && currentRoleKey === "COUNSELLOR"
+                            {(maskContact || Boolean(lead.is_masked)) && currentRoleKey === "COUNSELLOR"
                               ? maskPhone(lead.mobile)
                               : lead.mobile}
                           </span>
@@ -479,7 +510,7 @@ export function LeadsTable({
                       <td className={densityStyles[density]}>
                         <div className="flex items-center gap-1.5 max-w-[200px]">
                           <span className="truncate text-slate-600">
-                            {Boolean(lead.is_masked) && currentRoleKey === "COUNSELLOR"
+                            {(maskContact || Boolean(lead.is_masked)) && currentRoleKey === "COUNSELLOR"
                               ? maskEmail(lead.email)
                               : lead.email}
                           </span>

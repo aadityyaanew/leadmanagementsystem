@@ -112,8 +112,17 @@ export async function GET(request) {
       params
     );
 
+    let maskContact = false;
+    if (role === "Counsellor") {
+      const [uRows] = await db.query(
+        "SELECT mask_contact FROM users WHERE id = ? OR name = ? LIMIT 1",
+        [userId || 0, userName || ""]
+      );
+      maskContact = Boolean(uRows[0]?.mask_contact);
+    }
+
     const formatted = rows.map(formatLeadRow);
-    return NextResponse.json({ success: true, leads: formatted });
+    return NextResponse.json({ success: true, leads: formatted, maskContact });
   } catch (error) {
     console.error("GET /api/crm/leads error:", error);
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });

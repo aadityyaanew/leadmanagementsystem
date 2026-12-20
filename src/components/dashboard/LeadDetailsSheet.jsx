@@ -680,30 +680,6 @@ export function LeadDetailsSheet({
                       </span>
                     )}
                   </div>
-                  {(currentRoleKey === "ADMIN" || currentRoleKey === "UNIT_HEAD") && onMaskChange && (
-                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
-                      <div>
-                        <span className="text-slate-700 font-semibold block">
-                          Mask Lead (Counsellor)
-                        </span>
-                        <span className="text-[11px] text-slate-400 block">
-                          Masked in list, visible when opened
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => onMaskChange(lead.id, !Boolean(lead.is_masked))}
-                        className={cn(
-                          "px-3 py-1 rounded-full text-xs font-semibold border transition-colors shrink-0",
-                          lead.is_masked
-                            ? "bg-[#FDF2F2] text-[#8B1E1E] border-rose-200"
-                            : "bg-slate-100 text-slate-600 border-slate-200"
-                        )}
-                      >
-                        {lead.is_masked ? "Masked" : "Unmasked"}
-                      </button>
-                    </div>
-                  )}
                 </div>
               </div>
 

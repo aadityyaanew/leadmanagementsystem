@@ -12,6 +12,7 @@ export function getDbPool() {
       user: process.env.DB_USER || "u725346955_lms",
       password: process.env.DB_PASSWORD || "Lms@2026",
       database: process.env.DB_NAME || "u725346955_lms",
+      timezone: "Z",
       waitForConnections: true,
       connectionLimit: 10,
       maxIdle: 10,
@@ -196,6 +197,7 @@ export async function initDatabase() {
   await safeAddColumn("leads", "unit_id INT DEFAULT NULL");
   await safeAddColumn("leads", "counsellor_id INT DEFAULT NULL");
   await safeAddColumn("leads", "is_masked TINYINT(1) DEFAULT 0");
+  await safeAddColumn("users", "mask_contact TINYINT(1) DEFAULT 0");
   await safeAddColumn("call_logs", "unit_id INT DEFAULT NULL");
   await safeAddColumn("call_logs", "unit_name VARCHAR(255) DEFAULT NULL");
 
@@ -203,6 +205,21 @@ export async function initDatabase() {
     CREATE TABLE IF NOT EXISTS app_settings (
       setting_key VARCHAR(128) PRIMARY KEY,
       setting_value TEXT,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  `);
+
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS meta_webhooks (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      name VARCHAR(255) NOT NULL,
+      app_secret VARCHAR(255) DEFAULT '',
+      verify_token VARCHAR(255) NOT NULL,
+      page_access_token TEXT,
+      page_id VARCHAR(128) DEFAULT NULL,
+      source_name VARCHAR(128) DEFAULT 'meta ads',
+      is_enabled TINYINT(1) DEFAULT 1,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
   `);

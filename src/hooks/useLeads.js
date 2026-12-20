@@ -35,6 +35,7 @@ export function useLeads() {
   const [isLoaded, setIsLoaded] = useState(false);
   const [currentRoleKey, setCurrentRoleKey] = useState("ADMIN");
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [maskContact, setMaskContact] = useState(false);
   const leadsRef = useRef(leads);
 
   useEffect(() => {
@@ -58,6 +59,7 @@ export function useLeads() {
       const data = await res.json();
       if (data.success && Array.isArray(data.leads)) {
         setLeads(data.leads);
+        setMaskContact(Boolean(data.maskContact));
       }
     } catch (e) {
       console.error("Error fetching leads from MySQL API:", e);
@@ -799,6 +801,7 @@ export function useLeads() {
     currentRole,
     currentRoleKey,
     isAuthenticated,
+    maskContact,
     login,
     logout,
     switchRole,

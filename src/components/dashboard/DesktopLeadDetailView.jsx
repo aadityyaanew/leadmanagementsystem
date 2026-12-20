@@ -612,31 +612,6 @@ export function DesktopLeadDetailView({
                     {formatDate(lead.punchDate)}
                   </div>
                 </div>
-
-                {(currentRoleKey === "ADMIN" || currentRoleKey === "UNIT_HEAD") && onMaskChange && (
-                  <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
-                    <div>
-                      <div className="text-[11px] font-semibold text-slate-700">
-                        Mask Lead (Counsellor)
-                      </div>
-                      <div className="text-[10px] text-slate-400">
-                        Hides phone & email in list until opened
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => onMaskChange(lead.id, !Boolean(lead.is_masked))}
-                      className={cn(
-                        "px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer shrink-0",
-                        lead.is_masked
-                          ? "bg-[#FDF2F2] text-[#8B1E1E] border-rose-200"
-                          : "bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200"
-                      )}
-                    >
-                      {lead.is_masked ? "Masked" : "Unmasked"}
-                    </button>
-                  </div>
-                )}
               </div>
             )}
           </div>

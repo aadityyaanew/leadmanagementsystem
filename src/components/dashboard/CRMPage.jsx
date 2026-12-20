@@ -24,7 +24,7 @@ import { useLeads } from "@/hooks/useLeads";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/components/ui/Toast";
 import { fireAdmissionConfetti } from "@/lib/confetti";
-import { formatDate } from "@/lib/utils";
+import { formatDate, getLastActivityDate } from "@/lib/utils";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/Button";
 import { CENTERS, COUNSELLORS } from "@/lib/constants";
@@ -39,6 +39,7 @@ export function CRMPage({ embedded = false }) {
     currentRole,
     currentRoleKey,
     isAuthenticated,
+    maskContact,
     login,
     logout,
     switchRole,
@@ -88,6 +89,7 @@ export function CRMPage({ embedded = false }) {
     course: "ALL",
     center: "ALL",
     counsellor: "ALL",
+    source: "ALL",
   });
 
   // Table options state
@@ -99,6 +101,7 @@ export function CRMPage({ embedded = false }) {
   const [columnsVisibility, setColumnsVisibility] = useState({
     name: true,
     punchDate: true,
+    lastActivity: true,
     mobile: true,
     email: true,
     college: true,
@@ -141,7 +144,9 @@ export function CRMPage({ embedded = false }) {
   // Units and Distribution States
   const [availableUnits, setAvailableUnits] = useState([]);
   const [availableCounsellors, setAvailableCounsellors] = useState([]);
+  const [availableSources, setAvailableSources] = useState([]);
   const [importFile, setImportFile] = useState(null);
+  const [importSource, setImportSource] = useState("");
   const [importUnit, setImportUnit] = useState("");
   const [selectedImportUnits, setSelectedImportUnits] = useState([]);
   const [importTargetType, setImportTargetType] = useState("unit"); // "unit" | "counsellors"
@@ -165,8 +170,14 @@ export function CRMPage({ embedded = false }) {
     fetch("/api/crm/options")
       .then((res) => res.json())
       .then((data) => {
-        if (isMounted && data.success && Array.isArray(data.rawCounsellors)) {
-          setAvailableCounsellors(data.rawCounsellors);
+        if (isMounted && data.success) {
+          if (Array.isArray(data.rawCounsellors)) {
+            setAvailableCounsellors(data.rawCounsellors);
+          }
+          if (Array.isArray(data.sources)) {
+            setAvailableSources(data.sources);
+            setImportSource((prev) => prev || data.sources[0] || "");
+          }
         }
       })
       .catch(() => {});
@@ -210,6 +221,7 @@ export function CRMPage({ embedded = false }) {
       course: "ALL",
       center: "ALL",
       counsellor: "ALL",
+      source: "ALL",
     });
     setCurrentPage(1);
     addToast({
@@ -557,7 +569,18 @@ export function CRMPage({ embedded = false }) {
         return;
       }
 
-      const summary = await uploadBulkLeads(rows, {
+      if (!importSource.trim()) {
+        addToast({ title: "Source Required", description: "Please select a lead source for this CSV import.", type: "error" });
+        setIsImporting(false);
+        return;
+      }
+
+      const rowsWithSource = rows.map((r) => ({
+        ...r,
+        source: importSource.trim() || r.source,
+      }));
+
+      const summary = await uploadBulkLeads(rowsWithSource, {
         unitIdentifier: targetUnitsList[0] || null,
         unitIdentifiers: targetUnitsList,
         mode: importMode,
@@ -576,7 +599,7 @@ export function CRMPage({ embedded = false }) {
     } finally {
       setIsImporting(false);
     }
-  }, [importFile, importUnit, selectedImportUnits, importMode, importTargetType, selectedImportCounsellors, currentRoleKey, session, availableUnits, uploadBulkLeads, addToast]);
+  }, [importFile, importSource, importUnit, selectedImportUnits, importMode, importTargetType, selectedImportCounsellors, currentRoleKey, session, availableUnits, uploadBulkLeads, addToast]);
 
   const handleDistributeUnassignedLeads = useCallback(async () => {
     setIsDistributing(true);
@@ -682,6 +705,9 @@ export function CRMPage({ embedded = false }) {
     if (filters.counsellor !== "ALL") {
       result = result.filter((l) => l.counsellor === filters.counsellor);
     }
+    if (filters.source && filters.source !== "ALL") {
+      result = result.filter((l) => l.source === filters.source);
+    }
 
     // Date range filter
     if (filters.dateRange !== "ALL") {
@@ -703,6 +729,13 @@ export function CRMPage({ embedded = false }) {
 
     // 4. Sorting
     result.sort((a, b) => {
+      if (sortConfig.key === "lastActivity") {
+        const ta = new Date(getLastActivityDate(a) || 0).getTime();
+        const tb = new Date(getLastActivityDate(b) || 0).getTime();
+        const comparison = ta - tb;
+        return sortConfig.direction === "asc" ? comparison : -comparison;
+      }
+
       const fieldA = a[sortConfig.key];
       const fieldB = b[sortConfig.key];
 
@@ -769,7 +802,7 @@ export function CRMPage({ embedded = false }) {
             <button onClick={() => setPresetFilter("ADMISSION_APPROVED")} className={`px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 flex items-center gap-1 ${presetFilter === "ADMISSION_APPROVED" || presetFilter === "ADMITTED" ? "bg-emerald-700 text-white border-emerald-700 font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}><CheckCircle2 className="h-3 w-3" />Admitted ({metrics.admissionApproved})</button>
           </div>
           <TableToolbar searchQuery={searchQuery} onSearchChange={(val) => { setSearchQuery(val); setCurrentPage(1); }} filters={filters} onFilterChange={handleFilterChange} onResetFilters={handleResetFilters} columnsVisibility={columnsVisibility} onToggleColumn={handleToggleColumn} density={density} onDensityChange={setDensity} onExportCSV={() => handleExportCSV(false)} onImportCSV={handleImportCSV} onDistributeUnassigned={() => setIsDistributeModalOpen(true)} unassignedCount={unassignedCount} totalResultsCount={processedLeads.length} />
-          <LeadsTable leads={processedLeads} currentRoleKey={currentRoleKey} columnsVisibility={columnsVisibility} density={density} sortConfig={sortConfig} onSort={handleSort} selectedIds={selectedIds} onToggleSelectRow={handleToggleSelectRow} onToggleSelectAll={handleToggleSelectAll} onViewLead={(lead) => setViewingLead(lead)} onEditLead={(lead) => { setEditingLead(lead); setIsAddModalOpen(true); }} onDeleteLead={(lead) => setDeleteConfirmData({ open: true, lead, isBulk: false })} onQuickStatusChange={handleQuickStatusChange} onQuickCounsellorChange={handleQuickCounsellorChange} onQuickContact={handleQuickContact} canDelete={currentRole.permissions.canDeleteLeads} canAssignCounsellor={currentRole.permissions.canAssignCounsellor} currentPage={currentPage} pageSize={pageSize} onPageChange={setCurrentPage} onPageSizeChange={(newSize) => { setPageSize(newSize); setCurrentPage(1); }} />
+          <LeadsTable leads={processedLeads} currentRoleKey={currentRoleKey} maskContact={maskContact} columnsVisibility={columnsVisibility} density={density} sortConfig={sortConfig} onSort={handleSort} selectedIds={selectedIds} onToggleSelectRow={handleToggleSelectRow} onToggleSelectAll={handleToggleSelectAll} onViewLead={(lead) => setViewingLead(lead)} onEditLead={(lead) => { setEditingLead(lead); setIsAddModalOpen(true); }} onDeleteLead={(lead) => setDeleteConfirmData({ open: true, lead, isBulk: false })} onQuickStatusChange={handleQuickStatusChange} onQuickCounsellorChange={handleQuickCounsellorChange} onQuickContact={handleQuickContact} canDelete={currentRole.permissions.canDeleteLeads} canAssignCounsellor={currentRole.permissions.canAssignCounsellor} currentPage={currentPage} pageSize={pageSize} onPageChange={setCurrentPage} onPageSizeChange={(newSize) => { setPageSize(newSize); setCurrentPage(1); }} />
         </div>
         <BulkActionsBar selectedIds={selectedIds} onClearSelection={handleClearSelection} onBulkStatusChange={handleBulkStatusChange} onBulkAssignCounsellor={handleBulkAssignCounsellor} onBulkDelete={() => setDeleteConfirmData({ open: true, lead: null, isBulk: true })} onExportSelected={() => handleExportCSV(true)} canDelete={currentRole.permissions.canDeleteLeads} canAssign={currentRole.permissions.canAssignCounsellor} />
         <AddEditLeadDialog open={isAddModalOpen} currentRoleKey={currentRoleKey} onOpenChange={(val) => { setIsAddModalOpen(val); if (!val) setEditingLead(null); }} editingLead={editingLead} onSave={handleSaveLead} checkDuplicate={checkDuplicate} />
@@ -908,6 +941,7 @@ export function CRMPage({ embedded = false }) {
           <LeadsTable
             leads={processedLeads}
             currentRoleKey={currentRoleKey}
+            maskContact={maskContact}
             columnsVisibility={columnsVisibility}
             density={density}
             sortConfig={sortConfig}
@@ -1049,6 +1083,24 @@ export function CRMPage({ embedded = false }) {
             <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs flex items-center justify-between">
               <span className="text-slate-500 font-medium">Selected File:</span>
               <span className="font-semibold text-slate-800 truncate max-w-[220px]">{importFile?.name}</span>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                Lead Source <span className="text-red-500">*</span>
+              </label>
+              <select
+                value={importSource}
+                onChange={(e) => setImportSource(e.target.value)}
+                className="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#8B1E1E]/25 focus:border-[#8B1E1E]"
+              >
+                <option value="">-- Select Lead Source --</option>
+                {availableSources.map((src) => (
+                  <option key={src} value={src}>
+                    {src}
+                  </option>
+                ))}
+              </select>
             </div>
 
             {/* Target Unit or Counsellors Selection */}

@@ -13,7 +13,7 @@ import { useToast } from "@/components/ui/Toast";
 
 const EMPTY_FORM = {
   name: "", email: "", employee_id: "", password: "",
-  role: "Counsellor", phone: "", unit_id: "",
+  role: "Counsellor", phone: "", unit_id: "", mask_contact: 0,
 };
 
 export default function AdminUsersPage() {
@@ -105,7 +105,16 @@ export default function AdminUsersPage() {
                   </div>
                 </div>
               </td>
-              <td className="px-4 py-3"><RoleBadge role={u.role} /></td>
+              <td className="px-4 py-3">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <RoleBadge role={u.role} />
+                  {u.role === "Counsellor" && Boolean(u.mask_contact) && (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[#FDF2F2] text-[#8B1E1E] border border-rose-200">
+                      Masked
+                    </span>
+                  )}
+                </div>
+              </td>
               <td className="px-4 py-3 text-slate-600">{u.phone || <span className="text-slate-300">—</span>}</td>
               <td className="px-4 py-3 text-slate-600">{u.unit_name || <span className="text-slate-300">—</span>}</td>
               <td className="px-4 py-3"><StatusBadge active={u.is_active} /></td>
@@ -165,6 +174,26 @@ export default function AdminUsersPage() {
                 </button>
               </div>
             </FormField>
+            {form.role === "Counsellor" && (
+              <div className="col-span-2 pt-1">
+                <label className="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50/70 cursor-pointer">
+                  <div>
+                    <div className="text-xs font-semibold text-slate-800">
+                      Mask Phone & Email in CRM Sheet
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      Hidden in table list, visible when counsellor opens the lead
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(form.mask_contact)}
+                    onChange={(e) => setForm(p => ({ ...p, mask_contact: e.target.checked ? 1 : 0 }))}
+                    className="h-4 w-4 rounded border-slate-300 text-[#8B1E1E] focus:ring-[#8B1E1E]"
+                  />
+                </label>
+              </div>
+            )}
           </div>
           <ModalActions onCancel={() => setModalOpen(false)} onSave={handleSave} saving={saving} saveLabel={editItem ? "Update User" : "Add User"} />
         </div>

@@ -1,37 +1,14 @@
-import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { getDbPool, initDatabase } from "@/lib/db";
 import { distributeSingleLead } from "@/lib/leadDistribution";
-import { getMetaSettings } from "@/lib/metaSettings";
+import {
+  listMetaWebhooks,
+  verifyMetaSignatureWithSecret,
+} from "@/lib/metaSettings";
 
 export const dynamic = "force-dynamic";
 
 const META_GRAPH_VERSION = "v21.0";
-
-function verifyMetaSignature(rawBody, signatureHeader, appSecret) {
-  if (!appSecret) {
-    return { ok: false, error: "META_APP_SECRET is not configured" };
-  }
-  if (!signatureHeader || !signatureHeader.startsWith("sha256=")) {
-    return { ok: false, error: "Missing or invalid X-Hub-Signature-256 header" };
-  }
-
-  const expectedSig =
-    "sha256=" +
-    crypto.createHmac("sha256", appSecret).update(rawBody, "utf8").digest("hex");
-
-  const expectedBuf = Buffer.from(expectedSig, "utf8");
-  const actualBuf = Buffer.from(signatureHeader, "utf8");
-
-  if (
-    expectedBuf.length !== actualBuf.length ||
-    !crypto.timingSafeEqual(expectedBuf, actualBuf)
-  ) {
-    return { ok: false, error: "Invalid Meta webhook signature" };
-  }
-
-  return { ok: true };
-}
 
 function parseMetaFieldData(fieldData = []) {
   const map = {};
@@ -45,8 +22,9 @@ function parseMetaFieldData(fieldData = []) {
   return map;
 }
 
-function buildMetaNotes(fields, metaInfo) {
+function buildMetaNotes(fields, metaInfo, accountName) {
   const parts = [];
+  if (accountName) parts.push(`Meta Account: ${accountName}`);
   if (metaInfo.leadgenId) parts.push(`Meta Leadgen ID: ${metaInfo.leadgenId}`);
   if (metaInfo.formId) parts.push(`Form ID: ${metaInfo.formId}`);
   if (metaInfo.campaignName) parts.push(`Campaign: ${metaInfo.campaignName}`);
@@ -89,19 +67,24 @@ function buildMetaNotes(fields, metaInfo) {
 
 /**
  * GET /api/webhooks/meta
- * Meta Webhook verification endpoint (hub.mode, hub.verify_token, hub.challenge).
+ * Meta Webhook verification endpoint (supports optional ?id=<webhookId> or matches any configured account).
  */
 export async function GET(request) {
   const { searchParams } = request.nextUrl;
   const mode = searchParams.get("hub.mode");
   const token = searchParams.get("hub.verify_token");
   const challenge = searchParams.get("hub.challenge");
+  const accountId = searchParams.get("id");
 
   await initDatabase();
   const db = getDbPool();
-  const settings = await getMetaSettings(db);
+  const webhooks = await listMetaWebhooks(db);
 
-  if (mode === "subscribe" && settings.verifyToken && token === settings.verifyToken) {
+  const matched = accountId
+    ? webhooks.find((w) => String(w.id) === String(accountId) && w.verify_token === token)
+    : webhooks.find((w) => w.verify_token === token);
+
+  if (mode === "subscribe" && matched) {
     return new NextResponse(challenge || "", {
       status: 200,
       headers: { "Content-Type": "text/plain" },
@@ -116,26 +99,47 @@ export async function GET(request) {
 
 /**
  * POST /api/webhooks/meta
- * Receives Meta Lead Ads leadgen events, fetches lead details via Graph API,
- * and distributes them into CMS via distributeSingleLead.
+ * Receives Meta Lead Ads leadgen events for any configured Meta webhook account.
  */
 export async function POST(request) {
   try {
     await initDatabase();
     const db = getDbPool();
-    const settings = await getMetaSettings(db);
+    const webhooks = await listMetaWebhooks(db);
+    const enabledHooks = webhooks.filter((w) => Boolean(w.is_enabled));
 
-    if (!settings.enabled) {
+    if (enabledHooks.length === 0) {
       return NextResponse.json({ success: true, disabled: true });
     }
 
     const rawBody = await request.text();
     const signature = request.headers.get("x-hub-signature-256") || "";
-    const sigCheck = verifyMetaSignature(rawBody, signature, settings.appSecret);
+    const accountId = request.nextUrl.searchParams.get("id");
 
-    if (!sigCheck.ok) {
+    let matchedAccount = null;
+    if (accountId) {
+      const target = enabledHooks.find((w) => String(w.id) === String(accountId));
+      if (target && verifyMetaSignatureWithSecret(rawBody, signature, target.app_secret)) {
+        matchedAccount = target;
+      }
+    } else {
+      const bodyPreview = JSON.parse(rawBody || "{}");
+      const entryPageId = String(bodyPreview?.entry?.[0]?.id || "");
+      const ordered = entryPageId
+        ? [
+            ...enabledHooks.filter((w) => String(w.page_id || "") === entryPageId),
+            ...enabledHooks.filter((w) => String(w.page_id || "") !== entryPageId),
+          ]
+        : enabledHooks;
+
+      matchedAccount = ordered.find((w) =>
+        verifyMetaSignatureWithSecret(rawBody, signature, w.app_secret)
+      );
+    }
+
+    if (!matchedAccount) {
       return NextResponse.json(
-        { success: false, error: sigCheck.error },
+        { success: false, error: "Invalid Meta webhook signature or disabled account" },
         { status: 401 }
       );
     }
@@ -145,11 +149,11 @@ export async function POST(request) {
       return NextResponse.json({ success: true, ignored: true });
     }
 
-    const pageAccessToken = settings.pageAccessToken;
+    const pageAccessToken = matchedAccount.page_access_token;
     if (!pageAccessToken) {
-      console.error("POST /api/webhooks/meta: META_PAGE_ACCESS_TOKEN is not configured");
+      console.error(`POST /api/webhooks/meta: missing page_access_token for account ${matchedAccount.id}`);
       return NextResponse.json(
-        { success: false, error: "META_PAGE_ACCESS_TOKEN is not configured" },
+        { success: false, error: "Page Access Token is not configured for this Meta account" },
         { status: 500 }
       );
     }
@@ -199,21 +203,25 @@ export async function POST(request) {
           mobile,
           email,
           course,
-          source: settings.sourceName || "meta ads",
+          source: matchedAccount.source_name || "meta ads",
           status: "New Lead",
           punchDate: graphData.created_time || new Date().toISOString(),
-          notes: buildMetaNotes(fields, {
-            leadgenId,
-            formId: graphData.form_id || change.value?.form_id,
-            campaignName: graphData.campaign_name,
-            adName: graphData.ad_name,
-          }),
+          notes: buildMetaNotes(
+            fields,
+            {
+              leadgenId,
+              formId: graphData.form_id || change.value?.form_id,
+              campaignName: graphData.campaign_name,
+              adName: graphData.ad_name,
+            },
+            matchedAccount.name
+          ),
         };
 
         const distResult = await distributeSingleLead({
           db,
           leadData,
-          actor: "Meta Lead Ads Webhook",
+          actor: `Meta Webhook (${matchedAccount.name})`,
         });
 
         results.push({

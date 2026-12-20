@@ -17,6 +17,7 @@ export function formatDate(dateString) {
     hour: "2-digit",
     minute: "2-digit",
     hour12: true,
+    timeZone: "Asia/Kolkata",
   }).format(date);
 }
 
@@ -66,4 +67,31 @@ export function maskEmail(email) {
   const domain = raw.slice(atIndex);
   const visible = local.slice(0, Math.min(2, local.length));
   return `${visible}***${domain}`;
+}
+
+export function getLastActivityDate(lead) {
+  if (!lead) return null;
+  const candidates = [];
+
+  const pushDate = (val) => {
+    if (!val) return;
+    const t = new Date(val).getTime();
+    if (!isNaN(t)) candidates.push({ t, iso: new Date(t).toISOString() });
+  };
+
+  if (Array.isArray(lead.timeline)) {
+    for (const item of lead.timeline) pushDate(item?.date);
+  }
+  if (Array.isArray(lead.followUps)) {
+    for (const item of lead.followUps) pushDate(item?.date);
+  }
+  if (Array.isArray(lead.notes)) {
+    for (const item of lead.notes) pushDate(item?.date);
+  }
+  pushDate(lead.updated_at);
+  pushDate(lead.punchDate);
+
+  if (candidates.length === 0) return null;
+  candidates.sort((a, b) => b.t - a.t);
+  return candidates[0].iso;
 }

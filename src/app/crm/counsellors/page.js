@@ -97,7 +97,12 @@ function CounsellorCard({ counsellor, onEdit, canEdit, stats }) {
         <div className="flex items-center gap-3">
           <Avatar name={counsellor.name} className="h-11 w-11 text-sm" />
           <div>
-            <p className="font-semibold text-slate-900 text-sm leading-tight">{counsellor.name}</p>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <p className="font-semibold text-slate-900 text-sm leading-tight">{counsellor.name}</p>
+              {Boolean(counsellor.mask_contact) && (
+                <Badge color="rose">Masked</Badge>
+              )}
+            </div>
             <span
               className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold border mt-0.5 ${getRoleBadgeClass(counsellor.role)}`}
             >
@@ -190,6 +195,7 @@ function CreateCounsellorModal({ open, unit, units, isUnitHead, onClose, onCreat
     password: "",
     phone: "",
     unit_id: "",
+    mask_contact: 0,
   });
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
@@ -204,6 +210,7 @@ function CreateCounsellorModal({ open, unit, units, isUnitHead, onClose, onCreat
         password: "",
         phone: "",
         unit_id: unit?.id ? String(unit.id) : "",
+        mask_contact: 0,
       });
       setError("");
       setShowPassword(false);
@@ -244,6 +251,7 @@ function CreateCounsellorModal({ open, unit, units, isUnitHead, onClose, onCreat
       phone: form.phone.trim() || null,
       unit_id: assignedUnitId,
       role: "Counsellor",
+      mask_contact: form.mask_contact ? 1 : 0,
     });
   };
 
@@ -368,6 +376,25 @@ function CreateCounsellorModal({ open, unit, units, isUnitHead, onClose, onCreat
                 </button>
               </div>
             </div>
+
+            <div className="sm:col-span-2">
+              <label className="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50/70 cursor-pointer">
+                <div>
+                  <span className="block text-xs font-semibold text-slate-800">
+                    Mask Phone & Email in CRM Sheet
+                  </span>
+                  <span className="block text-[11px] text-slate-500">
+                    Hidden in list view, visible when counsellor opens the lead
+                  </span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.mask_contact)}
+                  onChange={(e) => setForm((p) => ({ ...p, mask_contact: e.target.checked ? 1 : 0 }))}
+                  className="h-4 w-4 rounded border-slate-300 text-[#8B1E1E] focus:ring-[#8B1E1E]"
+                />
+              </label>
+            </div>
           </div>
 
           <div className="flex gap-3 pt-4 border-t border-slate-100 justify-end">
@@ -399,6 +426,7 @@ function EditModal({ open, counsellor, units, onClose, onSave, saving }) {
   const [form, setForm] = useState({
     unit_id: "",
     is_active: 1,
+    mask_contact: 0,
   });
 
   useEffect(() => {
@@ -407,6 +435,7 @@ function EditModal({ open, counsellor, units, onClose, onSave, saving }) {
       setForm({
         unit_id: counsellor.unit_id || "",
         is_active: counsellor.is_active ?? 1,
+        mask_contact: counsellor.mask_contact ? 1 : 0,
       });
     }
   }, [counsellor]);
@@ -463,6 +492,23 @@ function EditModal({ open, counsellor, units, onClose, onSave, saving }) {
               <option value={0}>Inactive</option>
             </select>
           </div>
+
+          <label className="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50/70 cursor-pointer">
+            <div>
+              <span className="block text-xs font-semibold text-slate-800">
+                Mask Phone & Email in CRM Sheet
+              </span>
+              <span className="block text-[11px] text-slate-500">
+                Hidden in table list, visible when counsellor opens lead
+              </span>
+            </div>
+            <input
+              type="checkbox"
+              checked={Boolean(form.mask_contact)}
+              onChange={(e) => setForm((p) => ({ ...p, mask_contact: e.target.checked ? 1 : 0 }))}
+              className="h-4 w-4 rounded border-slate-300 text-[#8B1E1E] focus:ring-[#8B1E1E]"
+            />
+          </label>
 
           <div className="flex gap-3 pt-2 justify-end">
             <button

@@ -47,6 +47,7 @@ export function TableToolbar({
     courses: [],
     units: [],
     counsellors: [],
+    sources: [],
   });
 
   React.useEffect(() => {
@@ -59,6 +60,7 @@ export function TableToolbar({
             courses: data.courses || [],
             units: data.units || [],
             counsellors: data.counsellors || [],
+            sources: data.sources || [],
           });
         }
       })
@@ -75,11 +77,13 @@ export function TableToolbar({
     filters.course !== "ALL",
     filters.center !== "ALL",
     filters.counsellor !== "ALL",
+    filters.source && filters.source !== "ALL",
   ].filter(Boolean).length;
 
   const columnLabels = {
     name: "Lead Name",
     punchDate: "Punching Date & Time",
+    lastActivity: "Last Activity Date & Time",
     mobile: "Mobile Number",
     email: "Email ID",
     college: "College",
@@ -355,6 +359,25 @@ export function TableToolbar({
                 {dbOptions.courses.map((c) => (
                   <option key={c} value={c}>
                     {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Source */}
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                Source
+              </label>
+              <select
+                value={filters.source || "ALL"}
+                onChange={(e) => onFilterChange("source", e.target.value)}
+                className="w-full h-8 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-800 truncate focus:outline-none focus:ring-1 focus:ring-[#8B1E1E]"
+              >
+                <option value="ALL">All Sources</option>
+                {dbOptions.sources.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
                   </option>
                 ))}
               </select>

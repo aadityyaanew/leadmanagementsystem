@@ -24,7 +24,7 @@ export async function POST(request) {
     await initDatabase();
     const db = getDbPool();
     const body = await request.json();
-    const { name, email, employee_id, password, role, phone, unit_id } = body;
+    const { name, email, employee_id, password, role, phone, unit_id, mask_contact } = body;
 
     if (!name || (!email && !employee_id) || !password || !role) {
       return NextResponse.json(
@@ -47,9 +47,19 @@ export async function POST(request) {
       : name.slice(0, 2).toUpperCase();
 
     const [result] = await db.query(
-      `INSERT INTO users (name, email, employee_id, password, role, phone, unit_id, avatar) 
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [name, email || null, employee_id || null, password, role, phone || null, unit_id || null, avatar]
+      `INSERT INTO users (name, email, employee_id, password, role, phone, unit_id, avatar, mask_contact) 
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        name,
+        email || null,
+        employee_id || null,
+        password,
+        role,
+        phone || null,
+        unit_id || null,
+        avatar,
+        role === "Counsellor" && mask_contact ? 1 : 0,
+      ]
     );
 
     return NextResponse.json({ success: true, id: result.insertId });
@@ -70,7 +80,7 @@ export async function PUT(request) {
     await initDatabase();
     const db = getDbPool();
     const body = await request.json();
-    const { id, name, email, employee_id, password, role, phone, unit_id, is_active } = body;
+    const { id, name, email, employee_id, password, role, phone, unit_id, is_active, mask_contact } = body;
 
     if (!id) {
       return NextResponse.json({ success: false, error: "id is required" }, { status: 400 });
@@ -101,6 +111,7 @@ export async function PUT(request) {
     if (phone !== undefined) { updates.push("phone = ?"); values.push(phone); }
     if (unit_id !== undefined) { updates.push("unit_id = ?"); values.push(unit_id || null); }
     if (is_active !== undefined) { updates.push("is_active = ?"); values.push(is_active); }
+    if (mask_contact !== undefined) { updates.push("mask_contact = ?"); values.push(mask_contact ? 1 : 0); }
 
     if (updates.length === 0) {
       return NextResponse.json({ success: false, error: "No fields to update" }, { status: 400 });
