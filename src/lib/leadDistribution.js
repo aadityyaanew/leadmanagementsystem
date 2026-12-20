@@ -698,6 +698,7 @@ export async function distributeUnassignedLeads({
   unitIdentifier,
   leadIds = null,
   actor = "System",
+  includeUnassignedUnit = false,
 }) {
   const unit = await getUnitByIdOrName(db, unitIdentifier);
   if (!unit) {
@@ -716,12 +717,16 @@ export async function distributeUnassignedLeads({
     throw new Error(`No active counsellors available in unit "${unit.name}" for distribution.`);
   }
 
-  // Strict query: ONLY select leads that are strictly unassigned and belong to this unit!
+  // Strict query: select unassigned leads in this unit (and un-united leads when Admin distributes)
+  const unitCondition = includeUnassignedUnit
+    ? "(unit_id = ? OR center = ? OR (unit_id IS NULL AND (center IS NULL OR center = '')))"
+    : "(unit_id = ? OR center = ?)";
+
   let query = `
     SELECT * FROM leads 
     WHERE (counsellor IS NULL OR counsellor = '' OR counsellor = 'Unassigned')
       AND (leadType IS NULL OR leadType != 'Duplicate')
-      AND (unit_id = ? OR center = ?)
+      AND ${unitCondition}
   `;
   const params = [unit.id, unit.name];
 
@@ -738,6 +743,7 @@ export async function distributeUnassignedLeads({
   if (unassignedLeads.length === 0) {
     return {
       success: true,
+      unitName: unit.name,
       message: "No unassigned leads found for this unit.",
       totalProcessed: 0,
       totalAssigned: 0,
@@ -812,6 +818,7 @@ export async function distributeUnassignedLeads({
 
   return {
     success: true,
+    unitName: unit.name,
     totalProcessed: unassignedLeads.length,
     totalAssigned: unassignedLeads.length,
     assignmentsByCounsellor,

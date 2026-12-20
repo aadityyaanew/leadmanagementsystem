@@ -179,6 +179,7 @@ export async function POST(request) {
         unitIdentifier: targetUnitIdentifier,
         leadIds: Array.isArray(leadIds) ? leadIds : null,
         actor,
+        includeUnassignedUnit: session.role === "Admin",
       });
 
       return NextResponse.json({ success: true, summary });
