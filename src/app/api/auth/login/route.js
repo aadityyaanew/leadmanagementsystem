@@ -1,16 +1,12 @@
-import crypto from "crypto";
-import bcrypt from "bcryptjs";
 import { NextResponse } from "next/server";
 import { getDbPool, initDatabase } from "@/lib/db";
-import { SESSION_COOKIE } from "@/lib/auth";
-import { maskEmail, sendOtpEmail } from "@/lib/mailer";
-
-const OTP_EXPIRY_MINUTES = 10;
+import { SESSION_COOKIE, serializeSessionCookie } from "@/lib/auth";
 
 export async function POST(request) {
   try {
-    // Non-blocking database initialization to prevent remote ECONNRESET
-    await initDatabase().catch((err) => console.warn("Init DB warning during login:", err.message));
+    await initDatabase().catch((err) =>
+      console.warn("Init DB warning during login:", err.message)
+    );
     const db = getDbPool();
     const body = await request.json();
     const { identifier, password } = body;
@@ -25,19 +21,15 @@ export async function POST(request) {
       );
     }
 
-    // Flexible identifier lookup (supports email OR employee_id, case-insensitive)
-    // Also joins units to fetch unit_name for Unit Heads and Counsellors
     const query = `
       SELECT u.*, un.name AS unit_name, un.is_active AS unit_is_active
       FROM users u
       LEFT JOIN units un ON u.unit_id = un.id
-      WHERE (LOWER(u.employee_id) = LOWER(?) OR LOWER(u.email) = LOWER(?)) 
+      WHERE (LOWER(u.employee_id) = LOWER(?) OR LOWER(u.email) = LOWER(?))
         AND u.password = ?
       LIMIT 1
     `;
-    const params = [cleanIdentifier, cleanIdentifier, cleanPassword];
-
-    const [rows] = await db.query(query, params);
+    const [rows] = await db.query(query, [cleanIdentifier, cleanIdentifier, cleanPassword]);
 
     if (rows.length === 0) {
       return NextResponse.json(
@@ -68,75 +60,41 @@ export async function POST(request) {
       );
     }
 
-    if (!user.email || !String(user.email).includes("@")) {
-      return NextResponse.json(
-        {
-          success: false,
-          error:
-            "No valid email address is registered for this account. Please contact your Administrator to add your email for OTP login.",
-        },
-        { status: 400 }
-      );
+    let roleKey = "COUNSELLOR";
+    switch (user.role) {
+      case "Admin": roleKey = "ADMIN"; break;
+      case "UnitHead": roleKey = "UNIT_HEAD"; break;
+      case "Counsellor": roleKey = "COUNSELLOR"; break;
+      default: roleKey = "COUNSELLOR";
     }
 
-    // Ensure login_otps table exists even if initDatabase hit a transient warning
-    await db.query(`
-      CREATE TABLE IF NOT EXISTS login_otps (
-        id INT AUTO_INCREMENT PRIMARY KEY,
-        user_id INT NOT NULL,
-        token VARCHAR(128) NOT NULL UNIQUE,
-        otp_hash VARCHAR(255) NOT NULL,
-        attempts INT DEFAULT 0,
-        expires_at DATETIME NOT NULL,
-        used_at DATETIME DEFAULT NULL,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        INDEX idx_otp_token (token),
-        INDEX idx_otp_user (user_id)
-      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-    `);
+    const session = {
+      id: user.id,
+      name: user.name,
+      email: user.email || null,
+      employee_id: user.employee_id || null,
+      role: user.role,
+      roleKey,
+      unit_id: user.unit_id || null,
+      unit_name: user.unit_name || null,
+      avatar: user.avatar || null,
+      phone: user.phone || null,
+      can_access_payout: Boolean(
+        user.role === "Admin" ||
+          (user.role === "UnitHead" && Number(user.can_access_payout))
+      ),
+    };
 
-    // Invalidate any previous unused OTPs for this user
-    await db.query(
-      "UPDATE login_otps SET used_at = NOW() WHERE user_id = ? AND used_at IS NULL",
-      [user.id]
-    );
-
-    const otp = String(crypto.randomInt(100000, 1000000));
-    const otpHash = await bcrypt.hash(otp, 10);
-    const tempToken = crypto.randomBytes(32).toString("hex");
-    const expiresAt = new Date(Date.now() + OTP_EXPIRY_MINUTES * 60 * 1000);
-
-    await db.query(
-      `INSERT INTO login_otps (user_id, token, otp_hash, attempts, expires_at)
-       VALUES (?, ?, ?, 0, ?)`,
-      [user.id, tempToken, otpHash, expiresAt]
-    );
-
-    try {
-      await sendOtpEmail({
-        to: user.email,
-        name: user.name,
-        otp,
-        expiresMinutes: OTP_EXPIRY_MINUTES,
-      });
-    } catch (mailError) {
-      console.error("Failed to send login OTP email:", mailError);
-      return NextResponse.json(
-        {
-          success: false,
-          error: "Could not send OTP email. Please verify SMTP settings or try again shortly.",
-        },
-        { status: 500 }
-      );
-    }
-
-    return NextResponse.json({
-      success: true,
-      otpRequired: true,
-      tempToken,
-      maskedEmail: maskEmail(user.email),
-      expiresInMinutes: OTP_EXPIRY_MINUTES,
+    const response = NextResponse.json({ success: true, user: session, roleKey });
+    response.cookies.set(SESSION_COOKIE, serializeSessionCookie(session), {
+      httpOnly: false,
+      sameSite: "lax",
+      path: "/",
+      maxAge: 60 * 60 * 24 * 7,
+      secure: process.env.NODE_ENV === "production",
     });
+
+    return response;
   } catch (error) {
     console.error("POST /api/auth/login error:", error);
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
@@ -144,7 +102,6 @@ export async function POST(request) {
 }
 
 export async function DELETE() {
-  // Logout: clear the session cookie
   const response = NextResponse.json({ success: true });
   response.cookies.set(SESSION_COOKIE, "", {
     httpOnly: false,

@@ -190,7 +190,7 @@ export function LoginScreen({ onLogin }) {
                       : "text-slate-500 hover:text-slate-700"
                   }`}
                 >
-                  Password + OTP
+                  Password
                 </button>
                 <button
                   type="button"
@@ -275,10 +275,10 @@ export function LoginScreen({ onLogin }) {
                 className="w-full py-6 mt-2 text-sm sm:text-base font-semibold shadow-lg shadow-[#8B1E1E]/30 bg-gradient-to-r from-[#A31C24] via-[#8B1E1E] to-[#6E0D12] hover:from-[#8B1E1E] hover:to-[#56090D] active:scale-[0.99] text-white transition-all rounded-xl disabled:opacity-70 flex items-center justify-center gap-2"
               >
                 {loading ? (
-                  <span>{loginMode === "otp_only" ? "Sending OTP..." : "Verifying & Sending OTP..."}</span>
+                  <span>{loginMode === "otp_only" ? "Sending OTP..." : "Signing in..."}</span>
                 ) : (
                   <>
-                    <span>{loginMode === "otp_only" ? "Send OTP" : "Continue with OTP"}</span>
+                    <span>{loginMode === "otp_only" ? "Send OTP" : "Sign In"}</span>
                     <ArrowRight className="h-4 w-4" />
                   </>
                 )}
