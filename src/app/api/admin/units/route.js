@@ -2,6 +2,11 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getDbPool, initDatabase } from "@/lib/db";
 import { SESSION_COOKIE, parseSessionCookie } from "@/lib/auth";
+import { autoDistributePendingLeads } from "@/lib/leadDistribution";
+
+function toRrBit(val) {
+  return val === 1 || val === "1" || val === true || val === "true" ? 1 : 0;
+}
 
 async function requireAdmin(request) {
   let cookieVal = request.cookies.get(SESSION_COOKIE)?.value;
@@ -66,7 +71,7 @@ export async function POST(request) {
       return NextResponse.json({ success: false, error: "Unit name is required" }, { status: 400 });
     }
 
-    const rrVal = round_robin_enabled === 1 || round_robin_enabled === true ? 1 : 0;
+    const rrVal = toRrBit(round_robin_enabled);
     const sourcesJson = JSON.stringify(Array.isArray(allowed_sources) ? allowed_sources : []);
 
     const [result] = await db.query(
@@ -103,7 +108,7 @@ export async function PUT(request) {
     if (head_user_id !== undefined) { updates.push("head_user_id = ?"); values.push(head_user_id || null); }
     if (is_active !== undefined) { updates.push("is_active = ?"); values.push(is_active); }
     if (round_robin_enabled !== undefined) {
-      const rrVal = round_robin_enabled === 1 || round_robin_enabled === true ? 1 : 0;
+      const rrVal = toRrBit(round_robin_enabled);
       updates.push("round_robin_enabled = ?");
       values.push(rrVal);
     }
@@ -145,6 +150,14 @@ export async function PUT(request) {
          SET unit_name = ?, unit_id = ?
          WHERE unit_id = ? OR LOWER(TRIM(unit_name)) = LOWER(TRIM(?))`,
         [newName, id, id, oldName]
+      );
+    }
+
+    // Immediately trigger Round Robin distribution when enabled or permitted sources change
+    const enabledNow = round_robin_enabled !== undefined && toRrBit(round_robin_enabled) === 1;
+    if (enabledNow || allowed_sources !== undefined) {
+      await autoDistributePendingLeads(db).catch((err) =>
+        console.warn("autoDistribute after unit update warning:", err.message)
       );
     }
 

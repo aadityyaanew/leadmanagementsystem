@@ -35,7 +35,9 @@ export default function AdminUnitsPage() {
         const names = d.sources
           .filter((s) => Number(s.is_active) === 1)
           .map((s) => s.name);
-        setSources(names);
+        const core = ["CompareDegree Portal", "Online Manipal Website", "meta ads"];
+        const merged = Array.from(new Set([...names, ...core]));
+        setSources(merged);
       }
     }).catch(() => {});
     return () => { isMounted = false; };
@@ -138,6 +140,13 @@ export default function AdminUnitsPage() {
                     <span className="text-[11px] text-purple-700 font-medium">Head: {u.head_name}</span>
                   </div>
                 )}
+
+                <div className="flex items-center justify-between text-xs px-3 py-1.5 bg-slate-50 rounded-xl border border-slate-100">
+                  <span className="text-slate-500 font-medium">Active Counsellors</span>
+                  <span className="font-semibold text-slate-800">
+                    {Number(u.eligible_counsellors_count || 0)}
+                  </span>
+                </div>
 
                 {Array.isArray(u.allowed_sources) && u.allowed_sources.length > 0 && (
                   <div className="px-3 py-2 bg-rose-50/40 rounded-xl border border-rose-100">

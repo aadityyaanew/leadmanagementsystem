@@ -158,6 +158,20 @@ export async function initDatabase() {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
   `);
 
+  // Ensure core website/ad integration sources always exist for Round Robin selection
+  try {
+    const coreIntegrationSources = [
+      "CompareDegree Portal",
+      "Online Manipal Website",
+      "meta ads",
+    ];
+    for (const s of coreIntegrationSources) {
+      await db.query("INSERT IGNORE INTO sources (name) VALUES (?)", [s]);
+    }
+  } catch (seedErr) {
+    console.warn("Notice: could not ensure integration sources:", seedErr.message);
+  }
+
   // Seed default sources if sources table is empty
   try {
     const [existingSources] = await db.query("SELECT COUNT(*) as count FROM sources");

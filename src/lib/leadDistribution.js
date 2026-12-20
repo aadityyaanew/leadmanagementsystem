@@ -163,15 +163,26 @@ export async function checkLeadDuplicate(db, mobile, email, excludeLeadId = null
  * @param {string|null} [params.manualCounsellor] - Optional explicit counsellor override
  * @returns {Promise<object>}
  */
+function normalizeSourceKey(s = "") {
+  return String(s || "")
+    .trim()
+    .toLowerCase()
+    .replace(/portel/g, "portal")
+    .replace(/\.com/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
 export async function getPermittedUnitForSource(db, source) {
   if (!source) return null;
-  const rawLower = String(source).trim().toLowerCase();
-  const normalizedLabelLower = getSourceIntegrationLabel(source).toLowerCase();
+  const rawLower = normalizeSourceKey(source);
+  const normalizedLabelLower = normalizeSourceKey(getSourceIntegrationLabel(source));
 
   const [units] = await db.query(
     `SELECT * FROM units WHERE is_active = 1 AND round_robin_enabled = 1 AND allowed_sources IS NOT NULL ORDER BY id ASC`
   );
 
+  const matchingUnits = [];
   for (const u of units) {
     let list = [];
     try {
@@ -184,21 +195,71 @@ export async function getPermittedUnitForSource(db, source) {
       list = [];
     }
     const matched = list.some((allowed) => {
-      const a = String(allowed || "").trim().toLowerCase();
+      const a = normalizeSourceKey(allowed);
       if (!a) return false;
-      return (
+      if (
         a === rawLower ||
         a === normalizedLabelLower ||
         normalizedLabelLower.includes(a) ||
-        a.includes(rawLower)
-      );
+        a.includes(rawLower) ||
+        rawLower.includes(a)
+      ) {
+        return true;
+      }
+      if (a.includes("comparedegree") && (rawLower.includes("comparedegree") || normalizedLabelLower.includes("comparedegree"))) {
+        return true;
+      }
+      if (a.includes("manipal") && (rawLower.includes("manipal") || normalizedLabelLower.includes("manipal"))) {
+        return true;
+      }
+      if (a.includes("meta") && (rawLower.includes("meta") || normalizedLabelLower.includes("meta"))) {
+        return true;
+      }
+      return false;
     });
     if (matched) {
       const counsellors = await getEligibleCounsellorsForUnit(db, u.id);
-      if (counsellors.length > 0) return u;
+      if (counsellors.length > 0) {
+        matchingUnits.push(u);
+      }
     }
   }
-  return null;
+
+  if (matchingUnits.length === 0) return null;
+  if (matchingUnits.length === 1) return matchingUnits[0];
+
+  // Rotate evenly across ALL matching round-robin units (so newer units like Channel Sales also receive leads)
+  const settingKey = `last_rr_unit:${rawLower || "default"}`;
+  let lastUnitId = null;
+  try {
+    const [settingRows] = await db.query(
+      "SELECT setting_value FROM app_settings WHERE setting_key = ? LIMIT 1",
+      [settingKey]
+    );
+    if (settingRows[0]?.setting_value) {
+      lastUnitId = Number(settingRows[0].setting_value);
+    }
+  } catch {}
+
+  let nextIdx = 0;
+  if (lastUnitId) {
+    const lastIdx = matchingUnits.findIndex((u) => u.id === lastUnitId);
+    if (lastIdx !== -1) {
+      nextIdx = (lastIdx + 1) % matchingUnits.length;
+    }
+  }
+
+  const pickedUnit = matchingUnits[nextIdx];
+  try {
+    await db.query(
+      `INSERT INTO app_settings (setting_key, setting_value)
+       VALUES (?, ?)
+       ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)`,
+      [settingKey, String(pickedUnit.id)]
+    );
+  } catch {}
+
+  return pickedUnit;
 }
 
 /**
@@ -1006,6 +1067,7 @@ export async function autoDistributePendingLeads(db = getDbPool()) {
     );
     if (!countRow || Number(countRow.cnt) === 0) return;
 
+    // 1. Distribute unassigned leads that already belong to an active Round Robin unit
     const [units] = await db.query(
       `SELECT id FROM units WHERE is_active = 1 AND round_robin_enabled = 1 ORDER BY id ASC`
     );
@@ -1019,6 +1081,84 @@ export async function autoDistributePendingLeads(db = getDbPool()) {
           includeUnassignedUnit: false,
         }).catch(() => {});
       }
+    }
+
+    // 2. Distribute pending unassigned leads with NO unit yet ONLY if their source
+    //    is permitted on one or more active Round Robin units (rotating across all matching units)
+    const [unUnitLeads] = await db.query(
+      `SELECT * FROM leads
+       WHERE (counsellor IS NULL OR counsellor = '' OR counsellor = 'Unassigned')
+         AND (unit_id IS NULL AND (center IS NULL OR center = ''))
+         AND (leadType IS NULL OR leadType != 'Duplicate')
+         AND source IS NOT NULL AND source != ''
+       ORDER BY punchDate ASC
+       LIMIT 100`
+    );
+
+    const now = new Date().toISOString();
+    const assignedGroups = {};
+
+    for (const lead of unUnitLeads) {
+      const targetUnit = await getPermittedUnitForSource(db, lead.source);
+      if (!targetUnit || !Boolean(targetUnit.round_robin_enabled)) continue;
+
+      const eligible = await getEligibleCounsellorsForUnit(db, targetUnit.id);
+      if (eligible.length === 0) continue;
+
+      let nextIdx = 0;
+      if (targetUnit.last_assigned_counsellor_id) {
+        const lastIdx = eligible.findIndex(
+          (c) => c.id === targetUnit.last_assigned_counsellor_id
+        );
+        if (lastIdx !== -1) nextIdx = (lastIdx + 1) % eligible.length;
+      }
+      const picked = eligible[nextIdx];
+
+      await db.query(
+        "UPDATE units SET last_assigned_counsellor_id = ? WHERE id = ?",
+        [picked.id, targetUnit.id]
+      );
+
+      let timeline = [];
+      try {
+        timeline = typeof lead.timeline === "string"
+          ? JSON.parse(lead.timeline)
+          : Array.isArray(lead.timeline)
+          ? lead.timeline
+          : [];
+      } catch {
+        timeline = [];
+      }
+      timeline.unshift({
+        date: now,
+        event: "Unassigned Lead Distributed",
+        detail: `Assigned to ${picked.name} (${targetUnit.name}) via Source Round Robin (${lead.source})`,
+        actor: "Auto Round Robin",
+      });
+
+      await db.query(
+        `UPDATE leads
+         SET counsellor = ?, counsellor_id = ?, unit_id = ?, center = ?, timeline = ?
+         WHERE id = ?`,
+        [picked.name, picked.id, targetUnit.id, targetUnit.name, JSON.stringify(timeline), lead.id]
+      );
+
+      if (!assignedGroups[picked.name]) assignedGroups[picked.name] = [];
+      assignedGroups[picked.name].push({
+        ...lead,
+        counsellor: picked.name,
+        counsellor_id: picked.id,
+        unit_id: targetUnit.id,
+        center: targetUnit.name,
+      });
+    }
+
+    if (Object.keys(assignedGroups).length > 0) {
+      fireAndForgetBatchEmails(db, {
+        groupedLeads: assignedGroups,
+        eventType: "assigned_batch",
+        actor: "Auto Round Robin",
+      });
     }
   } catch (err) {
     console.warn("autoDistributePendingLeads notice:", err.message);
