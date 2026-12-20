@@ -188,6 +188,20 @@ export async function getPermittedUnitForSource(db, source) {
   return null;
 }
 
+/**
+ * Fallback: returns the first active round-robin unit that has eligible counsellors.
+ */
+export async function getDefaultRoundRobinUnit(db) {
+  const [units] = await db.query(
+    `SELECT * FROM units WHERE is_active = 1 AND round_robin_enabled = 1 ORDER BY id ASC`
+  );
+  for (const u of units) {
+    const counsellors = await getEligibleCounsellorsForUnit(db, u.id);
+    if (counsellors.length > 0) return u;
+  }
+  return null;
+}
+
 function parseJsonArray(val) {
   if (!val) return [];
   if (Array.isArray(val)) return val;
@@ -296,6 +310,9 @@ export async function distributeSingleLead({
   let unit = await getUnitByIdOrName(db, unitIdentifier);
   if (!unit && !manualCounsellor && leadData?.source) {
     unit = await getPermittedUnitForSource(db, leadData.source);
+  }
+  if (!unit && !manualCounsellor) {
+    unit = await getDefaultRoundRobinUnit(db);
   }
   const now = new Date().toISOString();
   const punchDate = leadData.punchDate ? new Date(leadData.punchDate) : new Date();
@@ -824,4 +841,45 @@ export async function distributeUnassignedLeads({
     assignmentsByCounsellor,
     unit: { id: unit.id, name: unit.name },
   };
+}
+
+/**
+ * Automatically distributes any pending unassigned leads across active round-robin units.
+ */
+export async function autoDistributePendingLeads(db = getDbPool()) {
+  try {
+    const [[countRow]] = await db.query(
+      `SELECT COUNT(*) as cnt FROM leads
+       WHERE (counsellor IS NULL OR counsellor = '' OR counsellor = 'Unassigned')
+         AND (leadType IS NULL OR leadType != 'Duplicate')`
+    );
+    if (!countRow || Number(countRow.cnt) === 0) return;
+
+    const [units] = await db.query(
+      `SELECT id FROM units WHERE is_active = 1 AND round_robin_enabled = 1 ORDER BY id ASC`
+    );
+    for (const u of units) {
+      const counsellors = await getEligibleCounsellorsForUnit(db, u.id);
+      if (counsellors.length > 0) {
+        await distributeUnassignedLeads({
+          db,
+          unitIdentifier: u.id,
+          actor: "Auto Round Robin",
+          includeUnassignedUnit: false,
+        }).catch(() => {});
+      }
+    }
+
+    const defaultUnit = await getDefaultRoundRobinUnit(db);
+    if (defaultUnit) {
+      await distributeUnassignedLeads({
+        db,
+        unitIdentifier: defaultUnit.id,
+        actor: "Auto Round Robin",
+        includeUnassignedUnit: true,
+      }).catch(() => {});
+    }
+  } catch (err) {
+    console.warn("autoDistributePendingLeads notice:", err.message);
+  }
 }

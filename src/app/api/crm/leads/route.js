@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getDbPool, initDatabase } from "@/lib/db";
 import { SESSION_COOKIE, parseSessionCookie } from "@/lib/auth";
+import { autoDistributePendingLeads } from "@/lib/leadDistribution";
 
 /**
  * GET /api/crm/leads
@@ -18,6 +19,7 @@ export async function GET(request) {
   try {
     await initDatabase();
     const db = getDbPool();
+    await autoDistributePendingLeads(db);
 
     // First try request.cookies (often more reliable in edge/Next.js API routes)
     let sessionCookieValue = request.cookies.get(SESSION_COOKIE)?.value;

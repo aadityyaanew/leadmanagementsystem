@@ -6,6 +6,7 @@ import {
   distributeSingleLead,
   distributeBulkLeads,
   distributeUnassignedLeads,
+  autoDistributePendingLeads,
 } from "@/lib/leadDistribution";
 
 export const dynamic = "force-dynamic";
@@ -69,6 +70,7 @@ export async function GET(request) {
   try {
     await initDatabase();
     const db = getDbPool();
+    await autoDistributePendingLeads(db);
     const session = await getSessionFromRequest(request);
 
     if (!session) {
@@ -142,6 +144,7 @@ export async function POST(request) {
   try {
     await initDatabase();
     const db = getDbPool();
+    await autoDistributePendingLeads(db);
     const session = await getSessionFromRequest(request);
     const body = await request.json();
     const actor = session?.name || "System";
@@ -297,6 +300,7 @@ export async function PUT(request) {
   try {
     await initDatabase();
     const db = getDbPool();
+    await autoDistributePendingLeads(db);
     const session = await getSessionFromRequest(request);
     const body = await request.json();
 
@@ -587,6 +591,7 @@ export async function DELETE(request) {
   try {
     await initDatabase();
     const db = getDbPool();
+    await autoDistributePendingLeads(db);
     const session = await getSessionFromRequest(request);
 
     if (!session) {
