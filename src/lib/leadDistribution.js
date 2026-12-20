@@ -403,7 +403,7 @@ export async function distributeSingleLead({
 
     const rawSource = String(leadData?.source || "").trim().toLowerCase();
     if (rawSource !== "lead cms") {
-      fireAndForgetLeadEmail(db, {
+      await fireAndForgetLeadEmail(db, {
         counsellorId: updatedPrimary.counsellor_id || null,
         counsellorName: updatedPrimary.counsellor || null,
         unitId: updatedPrimary.unit_id || null,
@@ -542,7 +542,7 @@ export async function distributeSingleLead({
     String(actor || "").toLowerCase().includes("webhook") ||
     (leadData?.source && String(leadData.source).trim().toLowerCase() !== "lead cms");
 
-  fireAndForgetLeadEmail(db, {
+  await fireAndForgetLeadEmail(db, {
     counsellorId: newLead.counsellor_id || null,
     counsellorName: newLead.counsellor || null,
     unitId: newLead.unit_id || null,

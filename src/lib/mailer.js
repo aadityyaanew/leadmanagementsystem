@@ -365,52 +365,82 @@ export async function sendUncalledLeadReminderEmail({
   return sendMail({ to, bcc, subject, html, text });
 }
 
-export function fireAndForgetLeadEmail(db, { counsellorId, counsellorName, unitId, eventType, lead, actor, extraNote }) {
-  (async () => {
-    try {
-      const recipient = await resolveLeadRecipient(db, { counsellorId, counsellorName, unitId });
-      if (!recipient?.email) return;
-      const bcc = await resolveAdminBccEmails(db, recipient.email);
-      await sendLeadNotificationEmail({
-        to: recipient.email,
-        bcc,
-        recipientName: recipient.name,
-        eventType,
-        lead,
-        actor,
-        extraNote,
-      });
-    } catch (err) {
-      console.warn(`Lead email notification (${eventType}) failed:`, err.message);
+export async function fireAndForgetLeadEmail(db, { counsellorId, counsellorName, unitId, eventType, lead, actor, extraNote }) {
+  try {
+    const recipient = await resolveLeadRecipient(db, { counsellorId, counsellorName, unitId });
+    let toEmail = recipient?.email || null;
+    let recipientName = recipient?.name || counsellorName || "Team";
+    let bcc = [];
+
+    if (toEmail) {
+      bcc = await resolveAdminBccEmails(db, toEmail);
+    } else {
+      // Fallback: never silently drop a lead email — send to active Super Admin(s)
+      const admins = await resolveAdminBccEmails(db, "");
+      if (admins.length === 0) {
+        console.warn(`Lead email (${eventType}) skipped: no recipient or active Admin email found.`);
+        return { skipped: true, reason: "no_recipient" };
+      }
+      toEmail = admins[0];
+      recipientName = "Super Admin";
+      bcc = admins.slice(1);
     }
-  })();
+
+    const res = await sendLeadNotificationEmail({
+      to: toEmail,
+      bcc,
+      recipientName,
+      eventType,
+      lead,
+      actor,
+      extraNote,
+    });
+    return res;
+  } catch (err) {
+    console.error(`Lead email notification (${eventType}) failed:`, err.message);
+    return { success: false, error: err.message };
+  }
 }
 
-export function fireAndForgetBatchEmails(db, { groupedLeads, eventType, actor, unitName }) {
-  (async () => {
-    for (const [key, leads] of Object.entries(groupedLeads || {})) {
-      if (!Array.isArray(leads) || leads.length === 0) continue;
-      try {
-        const first = leads[0];
-        const recipient = await resolveLeadRecipient(db, {
-          counsellorId: first.counsellor_id || null,
-          counsellorName: first.counsellor || key,
-          unitId: first.unit_id || null,
-        });
-        if (!recipient?.email) continue;
-        const bcc = await resolveAdminBccEmails(db, recipient.email);
-        await sendLeadBatchEmail({
-          to: recipient.email,
-          bcc,
-          recipientName: recipient.name,
-          eventType,
-          leads,
-          actor,
-          unitName,
-        });
-      } catch (err) {
-        console.warn(`Batch lead email notification (${eventType}) failed for ${key}:`, err.message);
+export async function fireAndForgetBatchEmails(db, { groupedLeads, eventType, actor, unitName }) {
+  const results = [];
+  for (const [key, leads] of Object.entries(groupedLeads || {})) {
+    if (!Array.isArray(leads) || leads.length === 0) continue;
+    try {
+      const first = leads[0];
+      const recipient = await resolveLeadRecipient(db, {
+        counsellorId: first.counsellor_id || null,
+        counsellorName: first.counsellor || key,
+        unitId: first.unit_id || null,
+      });
+
+      let toEmail = recipient?.email || null;
+      let recipientName = recipient?.name || key || "Team";
+      let bcc = [];
+
+      if (toEmail) {
+        bcc = await resolveAdminBccEmails(db, toEmail);
+      } else {
+        const admins = await resolveAdminBccEmails(db, "");
+        if (admins.length === 0) continue;
+        toEmail = admins[0];
+        recipientName = "Super Admin";
+        bcc = admins.slice(1);
       }
+
+      const res = await sendLeadBatchEmail({
+        to: toEmail,
+        bcc,
+        recipientName,
+        eventType,
+        leads,
+        actor,
+        unitName,
+      });
+      results.push(res);
+    } catch (err) {
+      console.error(`Batch lead email notification (${eventType}) failed for ${key}:`, err.message);
     }
-  })();
+  }
+  return results;
 }
