@@ -49,10 +49,10 @@ export function useLeads() {
   const fetchLeadsFromDb = useCallback(async () => {
     try {
       // Try role-scoped endpoint first
-      let res = await fetch("/api/crm/leads");
+      let res = await fetch("/api/crm/leads", { cache: "no-store" });
       if (!res.ok || res.status === 401) {
         // Fall back to general leads endpoint
-        res = await fetch("/api/leads");
+        res = await fetch("/api/leads", { cache: "no-store" });
       }
       if (!res.ok) throw new Error("Failed to fetch leads");
       const data = await res.json();
@@ -83,6 +83,32 @@ export function useLeads() {
       console.error(e);
     }
   }, [fetchLeadsFromDb]);
+
+  // Auto-refresh leads every 15s when tab is visible and on window focus
+  useEffect(() => {
+    if (!isAuthenticated) return;
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === "visible") {
+        fetchLeadsFromDb();
+      }
+    };
+
+    const intervalId = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        fetchLeadsFromDb();
+      }
+    }, 15000);
+
+    window.addEventListener("focus", handleVisibilityOrFocus);
+    document.addEventListener("visibilitychange", handleVisibilityOrFocus);
+
+    return () => {
+      clearInterval(intervalId);
+      window.removeEventListener("focus", handleVisibilityOrFocus);
+      document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
+    };
+  }, [isAuthenticated, fetchLeadsFromDb]);
 
   const login = useCallback((roleKey, sessionData) => {
     if (USER_ROLES[roleKey]) {
