@@ -460,10 +460,11 @@ export async function PUT(request) {
       if (updatedFields.counsellor && updatedFields.counsellor !== userName) {
         return NextResponse.json({ success: false, error: "Counselors cannot reassign leads" }, { status: 403 });
       }
-      // Counsellor cannot edit mobile, email, or lead acquisition source
+      // Counsellor cannot edit mobile, email, or lead acquisition source, or mask setting
       delete updatedFields.mobile;
       delete updatedFields.email;
       delete updatedFields.source;
+      delete updatedFields.is_masked;
     }
 
     // Unit Head restrictions

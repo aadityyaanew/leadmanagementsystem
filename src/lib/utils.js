@@ -48,3 +48,22 @@ export function getInitials(name) {
     .map((n) => n[0].toUpperCase())
     .join("");
 }
+
+export function maskPhone(phone) {
+  const raw = String(phone || "").trim();
+  if (!raw) return "";
+  const digits = raw.replace(/\D/g, "");
+  if (digits.length <= 4) return "*".repeat(digits.length || 4);
+  return `${"*".repeat(Math.max(4, digits.length - 4))}${digits.slice(-4)}`;
+}
+
+export function maskEmail(email) {
+  const raw = String(email || "").trim();
+  if (!raw) return "";
+  const atIndex = raw.indexOf("@");
+  if (atIndex <= 0) return "***";
+  const local = raw.slice(0, atIndex);
+  const domain = raw.slice(atIndex);
+  const visible = local.slice(0, Math.min(2, local.length));
+  return `${visible}***${domain}`;
+}

@@ -11,6 +11,7 @@ import {
   X,
   TrendingUp,
   LogOut,
+  ExternalLink,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -70,6 +71,18 @@ export function Header({
             <BarChart3 className="h-3.5 w-3.5" />
             <span>Reports</span>
           </Link>
+
+          {/* APS Portal Link */}
+          <a
+            href="https://aps.comparedegree.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Go to APS Portal"
+            className="hidden md:inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:text-[#8B1E1E] hover:bg-rose-50 hover:border-rose-200 transition-colors shadow-2xs"
+          >
+            <ExternalLink className="h-3.5 w-3.5" />
+            <span>APS</span>
+          </a>
 
           {/* Admin Panel Link - only for ADMIN role */}
           {currentRoleKey === "ADMIN" && (
@@ -206,6 +219,16 @@ export function Header({
             <BarChart3 className="h-4 w-4 text-slate-400" />
             <span>Reports</span>
           </Link>
+          <a
+            href="https://aps.comparedegree.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => setMobileMenuOpen(false)}
+            className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-700 hover:bg-rose-50 hover:text-[#8B1E1E]"
+          >
+            <ExternalLink className="h-4 w-4 text-slate-400" />
+            <span>APS</span>
+          </a>
           {currentRoleKey === "ADMIN" && (
             <Link
               href="/admin/dashboard"

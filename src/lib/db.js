@@ -195,8 +195,17 @@ export async function initDatabase() {
   await safeAddColumn("units", "last_assigned_counsellor_id INT DEFAULT NULL");
   await safeAddColumn("leads", "unit_id INT DEFAULT NULL");
   await safeAddColumn("leads", "counsellor_id INT DEFAULT NULL");
+  await safeAddColumn("leads", "is_masked TINYINT(1) DEFAULT 0");
   await safeAddColumn("call_logs", "unit_id INT DEFAULT NULL");
   await safeAddColumn("call_logs", "unit_name VARCHAR(255) DEFAULT NULL");
+
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS app_settings (
+      setting_key VARCHAR(128) PRIMARY KEY,
+      setting_value TEXT,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  `);
 
       isInitialized = true;
       return db;

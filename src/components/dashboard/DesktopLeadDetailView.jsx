@@ -1,0 +1,976 @@
+"use client";
+
+import React, { useState, useMemo } from "react";
+import { useLeads } from "@/hooks/useLeads";
+import {
+  Phone,
+  Mail,
+  MapPin,
+  Calendar,
+  Clock,
+  Copy,
+  Edit2,
+  Trash2,
+  Plus,
+  Send,
+  Star,
+  ChevronDown,
+  ChevronUp,
+  ChevronRight,
+  RefreshCw,
+  ArrowLeft,
+  X,
+  CheckSquare,
+  FileText,
+  Globe,
+  Check,
+  UserCheck,
+  AlertTriangle,
+  MessageCircle,
+} from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
+import {
+  LEAD_STATUSES,
+  getLeadStatus,
+  getSourceIntegrationLabel,
+} from "@/lib/constants";
+import { formatDate, getInitials, cn } from "@/lib/utils";
+
+function getWhatsAppUrl(phone = "") {
+  const digits = String(phone || "").replace(/\D/g, "");
+  if (digits.length < 10) return null;
+  const normalized = digits.length === 10 ? `91${digits}` : digits;
+  return `https://wa.me/${normalized}`;
+}
+
+function groupTimelineByMonth(events = []) {
+  const groups = [];
+  const map = new Map();
+
+  for (const ev of events) {
+    const d = ev.date ? new Date(ev.date) : new Date();
+    const label = isNaN(d.getTime())
+      ? "Recent"
+      : d.toLocaleDateString("en-US", { month: "short", year: "numeric" }).replace(" ", ", ");
+    if (!map.has(label)) {
+      const group = { label, items: [] };
+      map.set(label, group);
+      groups.push(group);
+    }
+    map.get(label).items.push(ev);
+  }
+
+  return groups;
+}
+
+function getEventIcon(eventTitle = "") {
+  const lower = eventTitle.toLowerCase();
+  if (lower.includes("portal") || lower.includes("website") || lower.includes("punched")) {
+    return Globe;
+  }
+  if (lower.includes("call") || lower.includes("contact")) {
+    return Phone;
+  }
+  if (lower.includes("assign") || lower.includes("counsellor")) {
+    return UserCheck;
+  }
+  if (lower.includes("note") || lower.includes("form")) {
+    return FileText;
+  }
+  return CheckSquare;
+}
+
+export function DesktopLeadDetailView({
+  lead,
+  open,
+  onOpenChange,
+  onEditLead,
+  onDeleteLead,
+  onStatusChange,
+  onCounsellorChange,
+  onAcademicChange,
+  onUnitChange,
+  onMaskChange,
+  onAddFollowUp,
+  onAddNote,
+  onQuickContact,
+  onViewRelatedLead,
+  canDelete,
+  canAssignCounsellor,
+  counsellorOptions = [],
+  collegeOptions = [],
+  courseOptions = [],
+  unitOptions = [],
+  allLeads = [],
+}) {
+  const { currentRoleKey } = useLeads();
+  const [activeTab, setActiveTab] = useState("activity");
+  const [propertiesOpen, setPropertiesOpen] = useState(true);
+  const [activityFilter, setActivityFilter] = useState("all");
+  const [dateOrder, setDateOrder] = useState("desc");
+  const [copiedField, setCopiedField] = useState("");
+  const [starred, setStarred] = useState(false);
+
+  // Tasks / Follow-up form
+  const [showAddFollowUp, setShowAddFollowUp] = useState(false);
+  const [followUpMode, setFollowUpMode] = useState("Phone Call");
+  const [followUpOutcome, setFollowUpOutcome] = useState("");
+  const [followUpNextDate, setFollowUpNextDate] = useState("");
+  const [followUpStatusUpdate, setFollowUpStatusUpdate] = useState("");
+
+  // Note form
+  const [newNoteText, setNewNoteText] = useState("");
+
+  const timelineEvents = useMemo(() => {
+    const raw = Array.isArray(lead?.timeline) ? [...lead.timeline] : [];
+    const filtered = raw.filter((ev) => {
+      if (activityFilter === "all") return true;
+      const title = (ev.event || "").toLowerCase();
+      if (activityFilter === "calls") return title.includes("call") || title.includes("follow");
+      if (activityFilter === "assignments") return title.includes("assign") || title.includes("counsellor");
+      if (activityFilter === "status") return title.includes("status");
+      if (activityFilter === "notes") return title.includes("note");
+      return true;
+    });
+
+    filtered.sort((a, b) => {
+      const ta = new Date(a.date || 0).getTime();
+      const tb = new Date(b.date || 0).getTime();
+      return dateOrder === "asc" ? ta - tb : tb - ta;
+    });
+
+    return filtered;
+  }, [lead, activityFilter, dateOrder]);
+
+  const groupedTimeline = useMemo(
+    () => groupTimelineByMonth(timelineEvents),
+    [timelineEvents]
+  );
+
+  if (!open || !lead) return null;
+
+  const statusObj = getLeadStatus(lead.status);
+  const whatsappUrl = getWhatsAppUrl(lead.mobile);
+  const followUps = Array.isArray(lead.followUps) ? lead.followUps : [];
+  const notes = Array.isArray(lead.notes) ? lead.notes : [];
+  const relatedLeads = allLeads.filter(
+    (l) =>
+      l.id !== lead.id &&
+      (l.duplicateOfId === lead.id || lead.duplicateOfId === l.id)
+  );
+
+  const handleCopy = (val, key) => {
+    if (!val) return;
+    navigator.clipboard?.writeText(val);
+    setCopiedField(key);
+    setTimeout(() => setCopiedField(""), 1500);
+  };
+
+  const handleFollowUpSubmit = (e) => {
+    e.preventDefault();
+    if (!followUpOutcome.trim()) return;
+    onAddFollowUp?.(lead.id, {
+      mode: followUpMode,
+      outcome: followUpOutcome.trim(),
+      nextDate: followUpNextDate || null,
+      statusUpdate: followUpStatusUpdate || null,
+    });
+    setFollowUpOutcome("");
+    setFollowUpNextDate("");
+    setFollowUpStatusUpdate("");
+    setShowAddFollowUp(false);
+  };
+
+  const handleNoteSubmit = (e) => {
+    e.preventDefault();
+    if (!newNoteText.trim()) return;
+    onAddNote?.(lead.id, newNoteText.trim());
+    setNewNoteText("");
+  };
+
+  return (
+    <div className="fixed inset-0 z-40 bg-[#FBFBFC] flex flex-col overflow-hidden">
+      {/* Top Bar */}
+      <div className="h-12 bg-white border-b border-slate-200 px-4 flex items-center justify-between shrink-0">
+        <div className="flex items-center gap-3">
+          <div className="flex items-center pr-3 border-r border-slate-200">
+            <img
+              src="/logo.jpeg"
+              alt="Compare Degree"
+              className="h-9 w-auto object-contain mix-blend-multiply"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => onOpenChange(false)}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Back to CRM Leads
+          </button>
+          <span className="text-slate-300">|</span>
+          <span className="text-xs font-mono text-slate-500">{lead.id}</span>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => onEditLead?.(lead)}
+            className="h-8 text-xs gap-1.5"
+          >
+            <Edit2 className="h-3.5 w-3.5" />
+            Edit Lead
+          </Button>
+          {canDelete && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => onDeleteLead?.(lead)}
+              className="h-8 text-xs gap-1.5 text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Delete
+            </Button>
+          )}
+          <button
+            type="button"
+            onClick={() => onOpenChange(false)}
+            className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+            title="Close"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+
+      {/* Main 2-Column Body */}
+      <div className="flex-1 flex gap-4 p-4 overflow-hidden">
+        {/* LEFT SIDEBAR */}
+        <aside className="w-[320px] shrink-0 overflow-y-auto space-y-3 pr-1">
+          {/* Profile Header Card */}
+          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs">
+            <div className="h-14 bg-gradient-to-r from-[#8B1E1E] to-[#6D1414] relative px-4 flex items-center justify-end">
+              <span className="text-[11px] font-medium text-white/85">
+                {getSourceIntegrationLabel(lead.source)}
+              </span>
+            </div>
+            <div className="px-4 pb-4 -mt-7 relative">
+              <div className="flex items-end justify-between mb-2">
+                <div className="relative">
+                  <div className="h-14 w-14 rounded-xl bg-[#FDF2F2] border-2 border-white shadow-md flex items-center justify-center text-lg font-bold text-[#8B1E1E]">
+                    {getInitials(lead.name)}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setStarred((s) => !s)}
+                    className="absolute -bottom-1 -right-1 h-5 w-5 rounded-full bg-white border border-slate-200 flex items-center justify-center shadow-xs cursor-pointer"
+                    title="Star lead"
+                  >
+                    <Star
+                      className={cn(
+                        "h-3 w-3",
+                        starred ? "fill-amber-400 text-amber-400" : "text-slate-400"
+                      )}
+                    />
+                  </button>
+                </div>
+              </div>
+
+              <h2 className="text-base font-bold text-slate-900 leading-tight">
+                {lead.name}
+              </h2>
+              <div className="mt-1.5 flex items-center gap-2 flex-wrap">
+                <span
+                  className={cn(
+                    "inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border",
+                    statusObj.bg,
+                    statusObj.color,
+                    statusObj.border
+                  )}
+                >
+                  {lead.status || "New Lead"}
+                </span>
+                {lead.leadType && (
+                  <span className="text-[11px] text-slate-500 font-medium">
+                    {lead.leadType}
+                  </span>
+                )}
+              </div>
+
+              {/* Quick Action Grid */}
+              <div className="mt-4 grid grid-cols-3 border border-slate-200 rounded-lg overflow-hidden divide-x divide-y divide-slate-200 text-[11px] font-medium text-slate-600">
+                {whatsappUrl ? (
+                  <a
+                    href={whatsappUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="py-2.5 px-1 flex flex-col items-center gap-1 hover:bg-emerald-50 hover:text-emerald-700 transition-colors cursor-pointer"
+                    title="Chat on WhatsApp"
+                  >
+                    <MessageCircle className="h-4 w-4 text-emerald-600" />
+                    <span>WhatsApp</span>
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    disabled
+                    className="py-2.5 px-1 flex flex-col items-center gap-1 text-slate-300 cursor-not-allowed"
+                    title="No valid phone number"
+                  >
+                    <MessageCircle className="h-4 w-4" />
+                    <span>WhatsApp</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab("tasks");
+                    setShowAddFollowUp(true);
+                  }}
+                  className="py-2.5 px-1 flex flex-col items-center gap-1 hover:bg-[#FDF2F2] hover:text-[#8B1E1E] transition-colors cursor-pointer"
+                >
+                  <CheckSquare className="h-4 w-4 text-[#8B1E1E]" />
+                  <span>Tasks</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onQuickContact?.(lead, "call")}
+                  className="py-2.5 px-1 flex flex-col items-center gap-1 hover:bg-[#FDF2F2] hover:text-[#8B1E1E] transition-colors cursor-pointer"
+                >
+                  <Phone className="h-4 w-4 text-[#8B1E1E]" />
+                  <span>Log Call</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onQuickContact?.(lead, "email")}
+                  className="py-2.5 px-1 flex flex-col items-center gap-1 hover:bg-[#FDF2F2] hover:text-[#8B1E1E] transition-colors cursor-pointer"
+                >
+                  <Mail className="h-4 w-4 text-[#8B1E1E]" />
+                  <span>Email</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("notes")}
+                  className="py-2.5 px-1 flex flex-col items-center gap-1 hover:bg-[#FDF2F2] hover:text-[#8B1E1E] transition-colors cursor-pointer"
+                >
+                  <FileText className="h-4 w-4 text-[#8B1E1E]" />
+                  <span>Notes</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onEditLead?.(lead)}
+                  className="py-2.5 px-1 flex flex-col items-center gap-1 hover:bg-[#FDF2F2] hover:text-[#8B1E1E] transition-colors cursor-pointer"
+                >
+                  <Edit2 className="h-4 w-4 text-[#8B1E1E]" />
+                  <span>Edit</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Contact Info Card */}
+          <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-2.5 shadow-xs text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-[#8B1E1E] font-medium min-w-0">
+                <Phone className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">{lead.mobile || "No phone"}</span>
+              </div>
+              {lead.mobile && (
+                <div className="flex items-center gap-1.5">
+                  {whatsappUrl && (
+                    <a
+                      href={whatsappUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-emerald-600 hover:text-emerald-700"
+                      title="Open in WhatsApp"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" />
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleCopy(lead.mobile, "mobile")}
+                    className="text-slate-400 hover:text-slate-700 cursor-pointer"
+                    title="Copy phone"
+                  >
+                    {copiedField === "mobile" ? (
+                      <Check className="h-3.5 w-3.5 text-emerald-600" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" />
+                    )}
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-[#8B1E1E] font-medium min-w-0">
+                <Mail className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">{lead.email || "No email"}</span>
+              </div>
+              {lead.email && (
+                <button
+                  type="button"
+                  onClick={() => handleCopy(lead.email, "email")}
+                  className="text-slate-400 hover:text-slate-700 cursor-pointer"
+                  title="Copy email"
+                >
+                  {copiedField === "email" ? (
+                    <Check className="h-3.5 w-3.5 text-emerald-600" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" />
+                  )}
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2 text-slate-600">
+              <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+              <span className="truncate">{lead.center || "Unassigned Unit"}</span>
+            </div>
+          </div>
+
+          {/* Metric Tiles */}
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="bg-white rounded-xl border border-slate-200 p-3 shadow-xs">
+              <div className="text-sm font-bold text-slate-900">
+                {lead.duplicateCount || 0}
+              </div>
+              <div className="text-[11px] text-slate-500 mt-0.5">Duplicates</div>
+            </div>
+            <div className="bg-white rounded-xl border border-slate-200 p-3 shadow-xs">
+              <div className="text-xs font-bold text-slate-900 font-mono truncate">
+                {lead.id}
+              </div>
+              <div className="text-[11px] text-slate-500 mt-0.5">Lead Number</div>
+            </div>
+          </div>
+
+          {/* Source Card */}
+          <div className="bg-white rounded-xl border border-slate-200 p-3.5 shadow-xs">
+            <div className="text-xs font-semibold text-slate-800 truncate">
+              {lead.source || "Direct Entry"}
+            </div>
+            <div className="text-[11px] text-slate-500 mt-0.5">Lead Source</div>
+          </div>
+
+          {/* Collapsible Lead Properties */}
+          <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+            <div className="px-4 py-3 flex items-center justify-between text-xs font-bold text-slate-800 hover:bg-slate-50">
+              <button
+                type="button"
+                onClick={() => setPropertiesOpen((v) => !v)}
+                className="flex items-center gap-2 flex-1 text-left cursor-pointer"
+              >
+                {propertiesOpen ? (
+                  <ChevronUp className="h-4 w-4 text-slate-500" />
+                ) : (
+                  <ChevronDown className="h-4 w-4 text-slate-500" />
+                )}
+                Lead Properties
+              </button>
+              <button
+                type="button"
+                onClick={() => onEditLead?.(lead)}
+                className="p-1 text-slate-400 hover:text-[#8B1E1E] rounded cursor-pointer"
+                title="Edit Lead Properties"
+              >
+                <Edit2 className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            {propertiesOpen && (
+              <div className="px-4 pb-4 space-y-3 border-t border-slate-100 pt-3 text-xs">
+                <div>
+                  <label className="block text-[11px] text-slate-500 mb-1">Status</label>
+                  <select
+                    value={lead.status || "New Lead"}
+                    onChange={(e) => onStatusChange?.(lead.id, e.target.value)}
+                    className="w-full h-8 px-2 rounded-md border border-slate-200 text-xs bg-white outline-none focus:border-[#8B1E1E]"
+                  >
+                    {Object.values(LEAD_STATUSES).map((s) => (
+                      <option
+                        key={s.id}
+                        value={s.id}
+                        disabled={Boolean(s.adminOnly && currentRoleKey !== "ADMIN" && lead.status !== s.id)}
+                      >
+                        {s.label}{s.adminOnly ? " (Admin)" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] text-slate-500 mb-1">
+                    Unit / Center
+                  </label>
+                  {currentRoleKey === "ADMIN" && onUnitChange ? (
+                    <select
+                      value={lead.unit_id ? String(lead.unit_id) : ""}
+                      onChange={(e) => {
+                        const selected = unitOptions.find(
+                          (u) => String(u.id) === e.target.value
+                        );
+                        onUnitChange(lead.id, selected || null);
+                      }}
+                      className="w-full h-8 px-2 rounded-md border border-slate-200 text-xs bg-white outline-none focus:border-[#8B1E1E]"
+                    >
+                      <option value="">Unassigned</option>
+                      {unitOptions.map((u) => (
+                        <option key={u.id} value={String(u.id)}>
+                          {u.name}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <div className="font-medium text-slate-800">
+                      {lead.center || "Unassigned"}
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-[11px] text-slate-500 mb-1">
+                    Assigned Counsellor
+                  </label>
+                  {canAssignCounsellor ? (
+                    <select
+                      value={lead.counsellor || ""}
+                      onChange={(e) => onCounsellorChange?.(lead.id, e.target.value)}
+                      className="w-full h-8 px-2 rounded-md border border-slate-200 text-xs bg-white outline-none focus:border-[#8B1E1E]"
+                    >
+                      <option value="">Unassigned</option>
+                      {counsellorOptions.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <div className="font-medium text-slate-800">
+                      {lead.counsellor || "Unassigned"}
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-[11px] text-slate-500 mb-1">Course</label>
+                  <select
+                    value={lead.course || ""}
+                    onChange={(e) =>
+                      onAcademicChange?.(lead.id, {
+                        college: lead.college || "",
+                        course: e.target.value,
+                      })
+                    }
+                    className="w-full h-8 px-2 rounded-md border border-slate-200 text-xs bg-white outline-none focus:border-[#8B1E1E]"
+                  >
+                    <option value="">Not specified</option>
+                    {lead.course && !courseOptions.includes(lead.course) && (
+                      <option value={lead.course}>{lead.course}</option>
+                    )}
+                    {courseOptions.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] text-slate-500 mb-1">College</label>
+                  <select
+                    value={lead.college || ""}
+                    onChange={(e) =>
+                      onAcademicChange?.(lead.id, {
+                        college: e.target.value,
+                        course: lead.course || "",
+                      })
+                    }
+                    className="w-full h-8 px-2 rounded-md border border-slate-200 text-xs bg-white outline-none focus:border-[#8B1E1E]"
+                  >
+                    <option value="">Not specified</option>
+                    {lead.college && !collegeOptions.includes(lead.college) && (
+                      <option value={lead.college}>{lead.college}</option>
+                    )}
+                    {collegeOptions.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <div className="text-[11px] text-slate-500">Punch Date</div>
+                  <div className="font-medium text-slate-800 mt-0.5">
+                    {formatDate(lead.punchDate)}
+                  </div>
+                </div>
+
+                {(currentRoleKey === "ADMIN" || currentRoleKey === "UNIT_HEAD") && onMaskChange && (
+                  <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+                    <div>
+                      <div className="text-[11px] font-semibold text-slate-700">
+                        Mask Lead (Counsellor)
+                      </div>
+                      <div className="text-[10px] text-slate-400">
+                        Hides phone & email in list until opened
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onMaskChange(lead.id, !Boolean(lead.is_masked))}
+                      className={cn(
+                        "px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer shrink-0",
+                        lead.is_masked
+                          ? "bg-[#FDF2F2] text-[#8B1E1E] border-rose-200"
+                          : "bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200"
+                      )}
+                    >
+                      {lead.is_masked ? "Masked" : "Unmasked"}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </aside>
+
+        {/* RIGHT MAIN PANEL */}
+        <main className="flex-1 bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden shadow-xs">
+          {/* Top Tabs */}
+          <div className="border-b border-slate-200 px-5 flex items-center justify-between shrink-0">
+            <div className="flex items-center gap-6 overflow-x-auto">
+              {[
+                { id: "activity", label: "Activity History" },
+                { id: "details", label: "Lead Details" },
+                { id: "tasks", label: "Tasks", count: followUps.length },
+                { id: "notes", label: "Notes", count: notes.length },
+              ].map((t) => {
+                const isActive = activeTab === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setActiveTab(t.id)}
+                    className={cn(
+                      "py-3.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap flex items-center gap-1.5 cursor-pointer",
+                      isActive
+                        ? "border-[#8B1E1E] text-[#8B1E1E]"
+                        : "border-transparent text-slate-600 hover:text-slate-900"
+                    )}
+                  >
+                    <span>{t.label}</span>
+                    {typeof t.count === "number" && t.count > 0 && (
+                      <span className="px-1.5 py-0.2 rounded bg-red-600 text-white text-[10px] font-bold">
+                        {t.count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setDateOrder((d) => (d === "desc" ? "asc" : "desc"))}
+                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer"
+                title="Toggle timeline order"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+
+          {/* Tab Content */}
+          <div className="flex-1 overflow-y-auto p-6">
+            {activeTab === "activity" && (
+              <div className="max-w-4xl">
+                {/* Filter Pills */}
+                <div className="flex items-center gap-2.5 mb-6">
+                  <select
+                    value={activityFilter}
+                    onChange={(e) => setActivityFilter(e.target.value)}
+                    className="h-8 px-3 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 bg-white outline-none focus:border-[#8B1E1E]"
+                  >
+                    <option value="all">Activity Type: All</option>
+                    <option value="calls">Calls & Follow-ups</option>
+                    <option value="assignments">Assignments</option>
+                    <option value="status">Status Changes</option>
+                    <option value="notes">Notes</option>
+                  </select>
+
+                  <select
+                    value={dateOrder}
+                    onChange={(e) => setDateOrder(e.target.value)}
+                    className="h-8 px-3 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 bg-white outline-none focus:border-[#8B1E1E]"
+                  >
+                    <option value="desc">Date: Newest First</option>
+                    <option value="asc">Date: Oldest First</option>
+                  </select>
+                </div>
+
+                {groupedTimeline.length === 0 ? (
+                  <div className="text-center py-12 text-sm text-slate-500">
+                    No activity events recorded yet.
+                  </div>
+                ) : (
+                  <div className="space-y-6">
+                    {groupedTimeline.map((group) => (
+                      <div key={group.label}>
+                        <div className="text-xs font-semibold text-slate-700 mb-4">
+                          {group.label}
+                        </div>
+
+                        <div className="relative pl-10 space-y-4 before:content-[''] before:absolute before:left-[15px] before:top-2 before:bottom-2 before:w-px before:bg-slate-200">
+                          {group.items.map((ev, idx) => {
+                            const Icon = getEventIcon(ev.event);
+                            return (
+                              <div key={idx} className="relative">
+                                <div className="absolute -left-10 top-3 h-8 w-8 rounded-lg bg-[#FDF2F2] border border-rose-200 flex items-center justify-center text-[#8B1E1E]">
+                                  <Icon className="h-4 w-4" />
+                                </div>
+                                <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs hover:border-slate-300 transition-colors">
+                                  <div className="flex items-center gap-1.5 text-sm font-semibold text-[#8B1E1E]">
+                                    <span>{ev.event || "Lead Event"}</span>
+                                    <ChevronRight className="h-3.5 w-3.5" />
+                                  </div>
+                                  {ev.detail && (
+                                    <p className="text-xs text-slate-600 mt-1">
+                                      {ev.detail}
+                                    </p>
+                                  )}
+                                  <div className="text-[11px] text-slate-400 mt-2 flex items-center gap-2">
+                                    <span>Added by {ev.actor || "System"}</span>
+                                    <span>|</span>
+                                    <span>{formatDate(ev.date)}</span>
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {activeTab === "details" && (
+              <div className="max-w-3xl space-y-6">
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50">
+                    <div className="text-[11px] text-slate-500">Full Name</div>
+                    <div className="text-sm font-semibold text-slate-900 mt-1">{lead.name}</div>
+                  </div>
+                  <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50">
+                    <div className="text-[11px] text-slate-500">Mobile</div>
+                    <div className="text-sm font-semibold text-slate-900 mt-1">{lead.mobile || "N/A"}</div>
+                  </div>
+                  <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50">
+                    <div className="text-[11px] text-slate-500">Email</div>
+                    <div className="text-sm font-semibold text-slate-900 mt-1">{lead.email || "N/A"}</div>
+                  </div>
+                  <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50">
+                    <div className="text-[11px] text-slate-500">Lead Source</div>
+                    <div className="text-sm font-semibold text-slate-900 mt-1">{lead.source || "Direct Entry"}</div>
+                  </div>
+                  <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50">
+                    <div className="text-[11px] text-slate-500">Course</div>
+                    <div className="text-sm font-semibold text-slate-900 mt-1">{lead.course || "Not specified"}</div>
+                  </div>
+                  <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50">
+                    <div className="text-[11px] text-slate-500">College</div>
+                    <div className="text-sm font-semibold text-slate-900 mt-1">{lead.college || "Not specified"}</div>
+                  </div>
+                </div>
+
+                {relatedLeads.length > 0 && (
+                  <div className="p-4 rounded-xl border border-amber-200 bg-amber-50/60 space-y-2">
+                    <div className="text-xs font-bold text-amber-800 flex items-center gap-1.5">
+                      <AlertTriangle className="h-4 w-4" />
+                      Related / Duplicate Leads ({relatedLeads.length})
+                    </div>
+                    <div className="space-y-1.5">
+                      {relatedLeads.map((rel) => (
+                        <button
+                          key={rel.id}
+                          type="button"
+                          onClick={() => onViewRelatedLead?.(rel)}
+                          className="w-full text-left px-3 py-2 rounded-lg bg-white border border-amber-200 text-xs flex items-center justify-between hover:bg-amber-50 cursor-pointer"
+                        >
+                          <span className="font-semibold text-slate-800">
+                            {rel.name} ({rel.id})
+                          </span>
+                          <span className="text-slate-500">{rel.source}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {activeTab === "tasks" && (
+              <div className="max-w-3xl space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-bold text-slate-900">
+                    Follow-ups & Tasks ({followUps.length})
+                  </h3>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => setShowAddFollowUp((v) => !v)}
+                    className="h-8 text-xs gap-1.5 bg-[#8B1E1E] hover:bg-[#6D1414]"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Add Task / Follow-up
+                  </Button>
+                </div>
+
+                {showAddFollowUp && (
+                  <form
+                    onSubmit={handleFollowUpSubmit}
+                    className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-3"
+                  >
+                    <div className="grid grid-cols-2 gap-3">
+                      <select
+                        value={followUpMode}
+                        onChange={(e) => setFollowUpMode(e.target.value)}
+                        className="h-9 px-3 rounded-lg border border-slate-200 text-xs bg-white"
+                      >
+                        <option value="Phone Call">Phone Call</option>
+                        <option value="WhatsApp">WhatsApp</option>
+                        <option value="Email">Email</option>
+                        <option value="In-person Meeting">In-person Meeting</option>
+                      </select>
+                      <Input
+                        type="datetime-local"
+                        value={followUpNextDate}
+                        onChange={(e) => setFollowUpNextDate(e.target.value)}
+                        className="h-9 text-xs bg-white"
+                      />
+                    </div>
+                    <Input
+                      required
+                      placeholder="Outcome / task summary..."
+                      value={followUpOutcome}
+                      onChange={(e) => setFollowUpOutcome(e.target.value)}
+                      className="h-9 text-xs bg-white"
+                    />
+                    <div className="flex justify-end gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setShowAddFollowUp(false)}
+                        className="h-8 text-xs"
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        type="submit"
+                        size="sm"
+                        className="h-8 text-xs bg-[#8B1E1E] hover:bg-[#6D1414]"
+                      >
+                        Save Follow-up
+                      </Button>
+                    </div>
+                  </form>
+                )}
+
+                {followUps.length === 0 ? (
+                  <div className="text-center py-10 text-xs text-slate-500">
+                    No follow-ups logged yet.
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {followUps.map((fu, i) => (
+                      <div
+                        key={i}
+                        className="p-4 rounded-xl border border-slate-200 bg-white space-y-1"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold text-[#8B1E1E]">
+                            {fu.mode || "Follow-up"}
+                          </span>
+                          <span className="text-[11px] text-slate-400">
+                            {formatDate(fu.date)}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-700">{fu.outcome}</p>
+                        {fu.nextDate && (
+                          <div className="text-[11px] text-amber-700 flex items-center gap-1 pt-1">
+                            <Calendar className="h-3 w-3" />
+                            Next: {formatDate(fu.nextDate)}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {activeTab === "notes" && (
+              <div className="max-w-3xl space-y-4">
+                <form onSubmit={handleNoteSubmit} className="flex gap-2">
+                  <Input
+                    placeholder="Write an internal note about this lead..."
+                    value={newNoteText}
+                    onChange={(e) => setNewNoteText(e.target.value)}
+                    className="h-9 text-xs"
+                  />
+                  <Button
+                    type="submit"
+                    size="sm"
+                    className="h-9 px-4 text-xs gap-1.5 bg-[#8B1E1E] hover:bg-[#6D1414]"
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                    Add Note
+                  </Button>
+                </form>
+
+                {notes.length === 0 ? (
+                  <div className="text-center py-10 text-xs text-slate-500">
+                    No internal notes yet.
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {notes.map((n, i) => (
+                      <div
+                        key={i}
+                        className="p-4 rounded-xl border border-slate-200 bg-white space-y-1"
+                      >
+                        <p className="text-xs text-slate-800 whitespace-pre-wrap">
+                          {n.text || n.note || String(n)}
+                        </p>
+                        <div className="text-[11px] text-slate-400 flex items-center gap-2">
+                          <span>{n.author || "Counsellor"}</span>
+                          {n.date && (
+                            <>
+                              <span>•</span>
+                              <span>{formatDate(n.date)}</span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </main>
+      </div>
+    </div>
+  );
+}

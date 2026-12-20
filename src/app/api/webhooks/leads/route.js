@@ -81,6 +81,9 @@ export async function POST(request) {
     await initDatabase();
     const db = getDbPool();
 
+    const resolvedSource = body.source ? String(body.source).trim() : COMPAREDEGREE_SOURCE;
+    const isMeta = resolvedSource.toLowerCase().includes("meta");
+
     const leadData = {
       name,
       mobile,
@@ -88,7 +91,7 @@ export async function POST(request) {
       course: String(body.course || body.preferredCourse || "").trim(),
       college: String(body.college || body.university || "").trim() || null,
       center: body.center ? String(body.center).trim() : null,
-      source: COMPAREDEGREE_SOURCE,
+      source: resolvedSource,
       status: "New Lead",
       punchDate: body.createdAt || body.submittedAt || new Date().toISOString(),
       notes: buildInitialNotes(body),
@@ -98,7 +101,7 @@ export async function POST(request) {
       db,
       leadData,
       unitIdentifier: body.unit_id || body.center || null,
-      actor: "CompareDegree Webhook",
+      actor: isMeta ? "Meta Integration Webhook" : "CompareDegree Webhook",
     });
 
     return NextResponse.json({

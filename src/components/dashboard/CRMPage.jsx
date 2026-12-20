@@ -348,6 +348,43 @@ export function CRMPage({ embedded = false }) {
     [updateLead, addToast]
   );
 
+  const handleQuickUnitChange = useCallback(
+    (leadId, unitObj) => {
+      if (currentRoleKey !== "ADMIN") return;
+      const nextCenter = unitObj?.name || null;
+      const nextUnitId = unitObj?.id ? Number(unitObj.id) : null;
+      updateLead(leadId, { center: nextCenter, unit_id: nextUnitId });
+      if (viewingLead && viewingLead.id === leadId) {
+        setViewingLead((prev) => ({ ...prev, center: nextCenter, unit_id: nextUnitId }));
+      }
+      addToast({
+        title: "Unit Updated",
+        description: nextCenter ? `Lead moved to ${nextCenter} unit.` : "Lead unit cleared.",
+        type: "success",
+      });
+    },
+    [currentRoleKey, updateLead, addToast, viewingLead]
+  );
+
+  const handleQuickMaskChange = useCallback(
+    (leadId, isMasked) => {
+      if (currentRoleKey !== "ADMIN" && currentRoleKey !== "UNIT_HEAD") return;
+      const nextVal = isMasked ? 1 : 0;
+      updateLead(leadId, { is_masked: nextVal });
+      if (viewingLead && viewingLead.id === leadId) {
+        setViewingLead((prev) => ({ ...prev, is_masked: nextVal }));
+      }
+      addToast({
+        title: isMasked ? "Lead Masked for Counsellor" : "Lead Unmasked",
+        description: isMasked
+          ? "Phone and email will appear masked in counsellor list view."
+          : "Phone and email are now visible in counsellor list view.",
+        type: "info",
+      });
+    },
+    [currentRoleKey, updateLead, addToast, viewingLead]
+  );
+
   const handleDeleteLeadConfirm = useCallback(() => {
     if (deleteConfirmData.isBulk) {
       bulkDeleteLeads(selectedIds);
@@ -736,7 +773,7 @@ export function CRMPage({ embedded = false }) {
         </div>
         <BulkActionsBar selectedIds={selectedIds} onClearSelection={handleClearSelection} onBulkStatusChange={handleBulkStatusChange} onBulkAssignCounsellor={handleBulkAssignCounsellor} onBulkDelete={() => setDeleteConfirmData({ open: true, lead: null, isBulk: true })} onExportSelected={() => handleExportCSV(true)} canDelete={currentRole.permissions.canDeleteLeads} canAssign={currentRole.permissions.canAssignCounsellor} />
         <AddEditLeadDialog open={isAddModalOpen} currentRoleKey={currentRoleKey} onOpenChange={(val) => { setIsAddModalOpen(val); if (!val) setEditingLead(null); }} editingLead={editingLead} onSave={handleSaveLead} checkDuplicate={checkDuplicate} />
-        <LeadDetailsSheet open={Boolean(activeViewingLead)} onOpenChange={(open) => { if (!open) setViewingLead(null); }} lead={activeViewingLead} onEditLead={(lead) => { setEditingLead(lead); setIsAddModalOpen(true); }} onDeleteLead={(lead) => setDeleteConfirmData({ open: true, lead, isBulk: false })} onStatusChange={handleQuickStatusChange} onCounsellorChange={handleQuickCounsellorChange} onAcademicChange={handleQuickAcademicChange} onAddFollowUp={handleLogInteraction} onAddNote={(leadId, noteText) => { addNote(leadId, noteText, currentRole.name); addToast({ title: "Note Added", description: "Internal note saved.", type: "info" }); }} onQuickContact={handleQuickContact} onViewRelatedLead={(related) => setViewingLead(related)} canDelete={currentRole.permissions.canDeleteLeads} canAssignCounsellor={currentRole.permissions.canAssignCounsellor} allLeads={leads} />
+        <LeadDetailsSheet open={Boolean(activeViewingLead)} onOpenChange={(open) => { if (!open) setViewingLead(null); }} lead={activeViewingLead} onEditLead={(lead) => { setEditingLead(lead); setIsAddModalOpen(true); }} onDeleteLead={(lead) => setDeleteConfirmData({ open: true, lead, isBulk: false })} onStatusChange={handleQuickStatusChange} onCounsellorChange={handleQuickCounsellorChange} onAcademicChange={handleQuickAcademicChange} onUnitChange={handleQuickUnitChange} onMaskChange={handleQuickMaskChange} onAddFollowUp={handleLogInteraction} onAddNote={(leadId, noteText) => { addNote(leadId, noteText, currentRole.name); addToast({ title: "Note Added", description: "Internal note saved.", type: "info" }); }} onQuickContact={handleQuickContact} onViewRelatedLead={(related) => setViewingLead(related)} canDelete={currentRole.permissions.canDeleteLeads} canAssignCounsellor={currentRole.permissions.canAssignCounsellor} allLeads={leads} />
         <QuickContactModal open={contactModalData.open} onOpenChange={(val) => setContactModalData((prev) => ({ ...prev, open: val }))} lead={contactModalData.lead} type={contactModalData.type} onLogInteraction={handleLogInteraction} />
         <DeleteConfirmDialog open={deleteConfirmData.open} onOpenChange={(val) => setDeleteConfirmData((prev) => ({ ...prev, open: val }))} targetLead={deleteConfirmData.lead} isBulk={deleteConfirmData.isBulk} count={selectedIds.length} onConfirm={handleDeleteLeadConfirm} />
       </>
@@ -958,6 +995,8 @@ export function CRMPage({ embedded = false }) {
         onStatusChange={handleQuickStatusChange}
         onCounsellorChange={handleQuickCounsellorChange}
         onAcademicChange={handleQuickAcademicChange}
+        onUnitChange={handleQuickUnitChange}
+        onMaskChange={handleQuickMaskChange}
         onAddFollowUp={handleLogInteraction}
         onAddNote={(leadId, noteText) => {
           addNote(leadId, noteText, currentRole.name);

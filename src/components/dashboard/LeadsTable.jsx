@@ -21,7 +21,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { DropdownMenu, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from "@/components/ui/Dropdown";
 import { LEAD_STATUSES, COUNSELLORS, getLeadStatus } from "@/lib/constants";
-import { formatDate, formatRelativeTime, getInitials, cn } from "@/lib/utils";
+import { formatDate, formatRelativeTime, getInitials, cn, maskPhone, maskEmail } from "@/lib/utils";
 
 export function LeadsTable({
   leads,
@@ -149,7 +149,7 @@ export function LeadsTable({
                       }
                     }}
                     className={cn(
-                      "flex items-center gap-3 px-3.5 py-3 active:bg-slate-100/80 transition-colors cursor-pointer",
+                      "flex items-center gap-2.5 px-3 py-3 active:bg-slate-100/80 transition-colors cursor-pointer",
                       isSelected && "bg-rose-50/40"
                     )}
                   >
@@ -183,7 +183,9 @@ export function LeadsTable({
 
                       <div className="flex items-center gap-2 mt-0.5 text-xs">
                         <span className="font-mono font-semibold text-slate-800">
-                          {lead.mobile}
+                          {Boolean(lead.is_masked) && currentRoleKey === "COUNSELLOR"
+                            ? maskPhone(lead.mobile)
+                            : lead.mobile}
                         </span>
                         <span className="text-slate-300">•</span>
                         <span className="text-[11px] text-slate-500 truncate">
@@ -455,7 +457,9 @@ export function LeadsTable({
                       <td className={densityStyles[density]}>
                         <div className="flex items-center gap-1.5">
                           <span className="font-mono text-slate-800 font-medium">
-                            {lead.mobile}
+                            {Boolean(lead.is_masked) && currentRoleKey === "COUNSELLOR"
+                              ? maskPhone(lead.mobile)
+                              : lead.mobile}
                           </span>
                           <div className="opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1">
                             <button
@@ -475,7 +479,9 @@ export function LeadsTable({
                       <td className={densityStyles[density]}>
                         <div className="flex items-center gap-1.5 max-w-[200px]">
                           <span className="truncate text-slate-600">
-                            {lead.email}
+                            {Boolean(lead.is_masked) && currentRoleKey === "COUNSELLOR"
+                              ? maskEmail(lead.email)
+                              : lead.email}
                           </span>
                           <button
                             onClick={() => onQuickContact(lead, "email")}

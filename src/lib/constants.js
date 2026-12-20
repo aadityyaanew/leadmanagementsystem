@@ -208,6 +208,7 @@ const currentYear = new Date().getFullYear();
 
 export const LEAD_SOURCES = [
   "comparedegree portel",
+  "meta ads",
   "Lead CMS",
   "Meta Integration",
   "Website Integration",

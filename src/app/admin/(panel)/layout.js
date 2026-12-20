@@ -17,6 +17,8 @@ import {
   ArrowLeft,
   BarChart3,
   Share2,
+  ExternalLink,
+  Webhook,
 } from "lucide-react";
 
 const NAV_ITEMS = [
@@ -25,8 +27,9 @@ const NAV_ITEMS = [
   { href: "/admin/colleges",  label: "Colleges",  icon: Landmark },
   { href: "/admin/courses",   label: "Courses",   icon: GraduationCap },
   { href: "/admin/units",     label: "Units",     icon: Building2 },
-  { href: "/admin/sources",   label: "Sources",   icon: Share2 },
-  { href: "/admin/reports",   label: "Reports",   icon: BarChart3 },
+  { href: "/admin/sources",      label: "Sources",      icon: Share2 },
+  { href: "/admin/meta-webhook", label: "Meta Webhook", icon: Webhook },
+  { href: "/admin/reports",      label: "Reports",      icon: BarChart3 },
 ];
 
 export default function AdminLayout({ children }) {
@@ -161,6 +164,16 @@ export default function AdminLayout({ children }) {
               </Link>
             );
           })}
+          <a
+            href="https://aps.comparedegree.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => setSidebarOpen(false)}
+            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:text-[#8B1E1E] hover:bg-rose-50/70 transition-all group"
+          >
+            <ExternalLink className="h-4 w-4 flex-shrink-0 text-slate-400 group-hover:text-[#8B1E1E] transition-colors" />
+            <span className="flex-1">APS</span>
+          </a>
         </nav>
 
         {/* Bottom actions */}

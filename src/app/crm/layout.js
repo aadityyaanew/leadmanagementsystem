@@ -16,6 +16,7 @@ import {
   UserCog,
   BarChart3,
   KeyRound,
+  ExternalLink,
 } from "lucide-react";
 import { ROLE_PERMISSIONS, getRoleLabel, getRoleBadgeClass } from "@/lib/auth";
 
@@ -227,6 +228,16 @@ export default function CRMLayout({ children }) {
                 </Link>
               );
             })}
+          <a
+            href="https://aps.comparedegree.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => setSidebarOpen(false)}
+            className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:text-[#8B1E1E] hover:bg-rose-50/70 transition-all group"
+          >
+            <ExternalLink className="h-4 w-4 flex-shrink-0 text-slate-400 group-hover:text-[#8B1E1E] transition-colors" />
+            <span className="flex-1">APS</span>
+          </a>
         </nav>
 
         {/* Bottom actions */}
