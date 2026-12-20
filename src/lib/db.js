@@ -115,7 +115,7 @@ export async function initDatabase() {
       name VARCHAR(255) NOT NULL,
       location VARCHAR(255),
       head_user_id INT,
-      round_robin_enabled TINYINT(1) DEFAULT 1,
+      round_robin_enabled TINYINT(1) DEFAULT 0,
       last_assigned_counsellor_id INT DEFAULT NULL,
       allowed_sources TEXT DEFAULT NULL,
       is_active TINYINT(1) DEFAULT 1,
@@ -191,13 +191,15 @@ export async function initDatabase() {
     }
   };
 
-  await safeAddColumn("units", "round_robin_enabled TINYINT(1) DEFAULT 1");
+  await safeAddColumn("units", "round_robin_enabled TINYINT(1) DEFAULT 0");
   await safeAddColumn("units", "allowed_sources TEXT DEFAULT NULL");
   await safeAddColumn("units", "last_assigned_counsellor_id INT DEFAULT NULL");
   await safeAddColumn("leads", "unit_id INT DEFAULT NULL");
   await safeAddColumn("leads", "counsellor_id INT DEFAULT NULL");
   await safeAddColumn("leads", "is_masked TINYINT(1) DEFAULT 0");
+  await safeAddColumn("leads", "reminder_sent_at DATETIME DEFAULT NULL");
   await safeAddColumn("users", "mask_contact TINYINT(1) DEFAULT 0");
+  await safeAddColumn("users", "can_access_payout TINYINT(1) DEFAULT 0");
   await safeAddColumn("call_logs", "unit_id INT DEFAULT NULL");
   await safeAddColumn("call_logs", "unit_name VARCHAR(255) DEFAULT NULL");
 
@@ -280,6 +282,8 @@ export async function initDatabase() {
     console.warn("Notice: could not seed default lead_statuses:", seedErr.message);
   }
 
+      await reconcileRecordsWithAdmin(db);
+
       isInitialized = true;
       return db;
     } catch (err) {
@@ -290,5 +294,185 @@ export async function initDatabase() {
   })();
 
   return initPromise;
+}
+
+let lastReconcileAt = 0;
+
+/**
+ * Reconciles existing leads & call_logs against the current Admin `users` and `units` tables.
+ * - Updates stale renamed counsellor/unit names by ID.
+ * - Links missing counsellor_id / unit_id where the name still matches an active record.
+ * - Resets orphaned/deleted counsellors to Unassigned (NULL) and clears deleted unit references.
+ */
+export async function reconcileRecordsWithAdmin(db = getDbPool(), { force = false } = {}) {
+  const now = Date.now();
+  if (!force && now - lastReconcileAt < 15000) return;
+  lastReconcileAt = now;
+
+  try {
+    // 1. Sync existing lead counsellor names from users table by ID
+    await db.query(`
+      UPDATE leads l
+      INNER JOIN users u ON l.counsellor_id = u.id
+      SET l.counsellor = u.name
+      WHERE l.counsellor IS NULL OR l.counsellor != u.name
+    `);
+
+    // 2. Backfill counsellor_id on leads where counsellor name matches an existing user
+    await db.query(`
+      UPDATE leads l
+      INNER JOIN users u ON LOWER(TRIM(l.counsellor)) = LOWER(TRIM(u.name))
+      SET l.counsellor_id = u.id, l.counsellor = u.name
+      WHERE l.counsellor_id IS NULL
+        AND l.counsellor IS NOT NULL
+        AND l.counsellor != ''
+        AND l.counsellor != 'Unassigned'
+    `);
+
+    // 3. Reset leads pointing to deleted/non-existent users to Unassigned
+    await db.query(`
+      UPDATE leads l
+      LEFT JOIN users u ON l.counsellor_id = u.id
+      SET l.counsellor = NULL, l.counsellor_id = NULL
+      WHERE l.counsellor_id IS NOT NULL AND u.id IS NULL
+    `);
+    await db.query(`
+      UPDATE leads l
+      LEFT JOIN users u ON LOWER(TRIM(l.counsellor)) = LOWER(TRIM(u.name))
+      SET l.counsellor = NULL, l.counsellor_id = NULL
+      WHERE l.counsellor IS NOT NULL
+        AND l.counsellor != ''
+        AND l.counsellor != 'Unassigned'
+        AND u.id IS NULL
+    `);
+
+    // 4. Sync existing lead unit names from units table by ID
+    await db.query(`
+      UPDATE leads l
+      INNER JOIN units un ON l.unit_id = un.id
+      SET l.center = un.name
+      WHERE l.center IS NULL OR l.center != un.name
+    `);
+
+    // 5. Backfill unit_id on leads where center name matches an existing unit
+    await db.query(`
+      UPDATE leads l
+      INNER JOIN units un ON LOWER(TRIM(l.center)) = LOWER(TRIM(un.name))
+      SET l.unit_id = un.id, l.center = un.name
+      WHERE l.unit_id IS NULL
+        AND l.center IS NOT NULL
+        AND l.center != ''
+    `);
+
+    // 6. Clear deleted/non-existent unit references on leads
+    await db.query(`
+      UPDATE leads l
+      LEFT JOIN units un ON l.unit_id = un.id
+      SET l.unit_id = NULL, l.center = NULL
+      WHERE l.unit_id IS NOT NULL AND un.id IS NULL
+    `);
+    await db.query(`
+      UPDATE leads l
+      LEFT JOIN units un ON LOWER(TRIM(l.center)) = LOWER(TRIM(un.name))
+      SET l.unit_id = NULL, l.center = NULL
+      WHERE l.center IS NOT NULL
+        AND l.center != ''
+        AND un.id IS NULL
+    `);
+
+    // 7. Reconcile unit reference for leads whose valid counsellor belongs to an existing unit
+    await db.query(`
+      UPDATE leads l
+      INNER JOIN users u ON l.counsellor_id = u.id
+      INNER JOIN units un ON u.unit_id = un.id
+      SET l.unit_id = un.id, l.center = un.name
+      WHERE l.unit_id IS NULL AND u.role = 'Counsellor'
+    `);
+
+    // 8. Sync call_logs names from active users/units and clear broken ID pointers (keeping historical names)
+    await db.query(`
+      UPDATE call_logs c
+      INNER JOIN users u ON c.counsellor_id = u.id
+      SET c.counsellor_name = u.name
+      WHERE c.counsellor_name IS NULL OR c.counsellor_name != u.name
+    `);
+    await db.query(`
+      UPDATE call_logs c
+      LEFT JOIN users u ON c.counsellor_id = u.id
+      SET c.counsellor_id = NULL
+      WHERE c.counsellor_id IS NOT NULL AND u.id IS NULL
+    `);
+    await db.query(`
+      UPDATE call_logs c
+      INNER JOIN units un ON c.unit_id = un.id
+      SET c.unit_name = un.name
+      WHERE c.unit_name IS NULL OR c.unit_name != un.name
+    `);
+    await db.query(`
+      UPDATE call_logs c
+      LEFT JOIN units un ON c.unit_id = un.id
+      SET c.unit_id = NULL
+      WHERE c.unit_id IS NOT NULL AND un.id IS NULL
+    `);
+
+    // 9. Fix existing Meta Ads leads where course was saved as campaign_name
+    const [metaLeads] = await db.query(`
+      SELECT id, course, notes FROM leads
+      WHERE LOWER(COALESCE(source, '')) LIKE '%meta%'
+        AND course IS NOT NULL AND course != ''
+        AND notes IS NOT NULL
+    `);
+    for (const ml of metaLeads) {
+      let notesArr = [];
+      try {
+        notesArr = typeof ml.notes === "string" ? JSON.parse(ml.notes) : ml.notes;
+      } catch {
+        continue;
+      }
+      if (!Array.isArray(notesArr) || notesArr.length === 0) continue;
+
+      const metaNote = notesArr.find((n) => String(n?.text || "").includes("Campaign:"));
+      if (!metaNote?.text) continue;
+
+      const parts = String(metaNote.text).split("|").map((p) => p.trim());
+      let campaignName = "";
+      const fieldMap = {};
+      for (const part of parts) {
+        const colonIdx = part.indexOf(":");
+        if (colonIdx === -1) continue;
+        const k = part.slice(0, colonIdx).trim().toLowerCase();
+        const v = part.slice(colonIdx + 1).trim();
+        if (!k || !v) continue;
+        if (k === "campaign") campaignName = v;
+        else if (!["meta account", "meta leadgen id", "form id", "ad", "location"].includes(k)) {
+          fieldMap[k] = v;
+        }
+      }
+
+      if (!campaignName || String(ml.course).trim().toLowerCase() !== campaignName.toLowerCase()) {
+        continue;
+      }
+
+      const entries = Object.entries(fieldMap);
+      const matchers = [
+        (k) => k.includes("online") && k.includes("degree"),
+        (k) => k.includes("course") && (k.includes("interest") || k.includes("intrest")),
+        (k) => k.includes("course") && !k.includes("fee") && !k.includes("duration") && !k.includes("mode"),
+        (k) => k.includes("degree") || k.includes("program"),
+      ];
+      let realCourse = "";
+      for (const m of matchers) {
+        const hit = entries.find(([k, v]) => v && m(k));
+        if (hit) {
+          realCourse = hit[1];
+          break;
+        }
+      }
+
+      await db.query("UPDATE leads SET course = ? WHERE id = ?", [realCourse || null, ml.id]);
+    }
+  } catch (err) {
+    console.warn("reconcileRecordsWithAdmin notice:", err.message);
+  }
 }
 

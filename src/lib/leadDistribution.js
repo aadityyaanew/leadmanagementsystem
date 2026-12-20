@@ -66,13 +66,25 @@ export async function getUnitByIdOrName(db, unitIdentifier) {
 export async function getEligibleCounsellorsForUnit(db, unitId) {
   if (!unitId) return [];
   const [rows] = await db.query(
-    `SELECT id, name, employee_id, email, phone 
+    `SELECT id, name, employee_id, email, phone, role 
      FROM users 
      WHERE unit_id = ? AND role = 'Counsellor' AND is_active = 1 
      ORDER BY id ASC`,
     [unitId]
   );
-  return rows;
+  if (rows.length > 0) return rows;
+
+  // Fallback: if no active Counsellor exists in the unit, allow active Unit Head
+  // assigned to this unit so leads can still be distributed to the only available user.
+  const [headRows] = await db.query(
+    `SELECT id, name, employee_id, email, phone, role 
+     FROM users 
+     WHERE (unit_id = ? OR id = (SELECT head_user_id FROM units WHERE id = ? LIMIT 1))
+       AND role = 'UnitHead' AND is_active = 1
+     ORDER BY id ASC`,
+    [unitId, unitId]
+  );
+  return headRows;
 }
 
 /**
@@ -111,7 +123,7 @@ export async function checkLeadDuplicate(db, mobile, email, excludeLeadId = null
   }
 
   const [rows] = await db.query(
-    `SELECT id, name, mobile, email, college, course, source, counsellor, counsellor_id, center, unit_id, status, leadType, duplicateCount 
+    `SELECT id, name, mobile, email, college, course, source, counsellor, counsellor_id, center, unit_id, status, leadType, duplicateCount, timeline, notes 
      FROM leads WHERE ${whereSql} LIMIT 5`,
     params
   );
@@ -281,20 +293,80 @@ async function recordDuplicateOnPrimaryLead({
   }
 
   const nextStatus = !isLeadCms ? "New Lead" : primaryLead.status || "New Lead";
+  let nextCounsellor = primaryLead.counsellor || null;
+  let nextCounsellorId = primaryLead.counsellor_id || null;
+  let nextUnitId = primaryLead.unit_id || null;
+  let nextCenter = primaryLead.center || null;
+
+  if (!isLeadCms) {
+    // If unassigned, attempt round-robin assignment ONLY when a unit has Round Robin enabled
+    if (!nextCounsellor || nextCounsellor === "Unassigned") {
+      let targetUnit = await getUnitByIdOrName(db, nextUnitId || nextCenter);
+      if (!targetUnit && rawSource) {
+        targetUnit = await getPermittedUnitForSource(db, rawSource);
+      }
+      if (targetUnit && Boolean(targetUnit.round_robin_enabled)) {
+        const eligible = await getEligibleCounsellorsForUnit(db, targetUnit.id);
+        if (eligible.length > 0) {
+          let nextIdx = 0;
+          if (targetUnit.last_assigned_counsellor_id) {
+            const lastIdx = eligible.findIndex((c) => c.id === targetUnit.last_assigned_counsellor_id);
+            if (lastIdx !== -1) nextIdx = (lastIdx + 1) % eligible.length;
+          }
+          const picked = eligible[nextIdx];
+          nextCounsellor = picked.name;
+          nextCounsellorId = picked.id;
+          nextUnitId = targetUnit.id;
+          nextCenter = targetUnit.name;
+          await db.query(
+            "UPDATE units SET last_assigned_counsellor_id = ? WHERE id = ?",
+            [picked.id, targetUnit.id]
+          );
+        }
+      }
+    }
+
+    primaryTimeline.unshift({
+      date: now,
+      event: "Lead Distributed",
+      detail: nextCounsellor && nextCounsellor !== "Unassigned"
+        ? `Re-captured lead marked as Lead Distributed to ${nextCounsellor}${nextCenter ? ` (${nextCenter})` : ""} via ${sourceLabel}.`
+        : `Re-captured lead marked as Lead Distributed via ${sourceLabel} (currently Unassigned).`,
+      actor,
+      source: sourceLabel,
+    });
+  }
 
   await db.query(
     `UPDATE leads 
      SET duplicateCount = COALESCE(duplicateCount, 0) + 1,
          status = ?,
+         counsellor = ?,
+         counsellor_id = ?,
+         unit_id = ?,
+         center = ?,
          timeline = ?,
          notes = ?
      WHERE id = ?`,
-    [nextStatus, JSON.stringify(primaryTimeline), JSON.stringify(primaryNotes), primaryLead.id]
+    [
+      nextStatus,
+      nextCounsellor,
+      nextCounsellorId,
+      nextUnitId,
+      nextCenter,
+      JSON.stringify(primaryTimeline),
+      JSON.stringify(primaryNotes),
+      primaryLead.id,
+    ]
   );
 
   return {
     ...primaryLead,
     status: nextStatus,
+    counsellor: nextCounsellor,
+    counsellor_id: nextCounsellorId,
+    unit_id: nextUnitId,
+    center: nextCenter,
     duplicateCount: (Number(primaryLead.duplicateCount) || 0) + 1,
     timeline: primaryTimeline,
     notes: primaryNotes,
@@ -311,9 +383,6 @@ export async function distributeSingleLead({
   let unit = await getUnitByIdOrName(db, unitIdentifier);
   if (!unit && !manualCounsellor && leadData?.source) {
     unit = await getPermittedUnitForSource(db, leadData.source);
-  }
-  if (!unit && !manualCounsellor) {
-    unit = await getDefaultRoundRobinUnit(db);
   }
   const now = new Date().toISOString();
   const punchDate = leadData.punchDate ? new Date(leadData.punchDate) : new Date();
@@ -413,6 +482,14 @@ export async function distributeSingleLead({
       date: now,
       event: "Counsellor Assigned",
       detail: `Assigned to ${assignedCounsellor} by ${actor}`,
+    });
+  } else {
+    initialTimeline.push({
+      date: now,
+      event: "Lead Stored as Unassigned",
+      detail: unit && !Boolean(unit.round_robin_enabled)
+        ? `Round Robin is disabled for unit "${unit.name}". Lead left unassigned until Round Robin is enabled.`
+        : `No round-robin unit enabled for this lead. Left unassigned until Round Robin is allowed for a unit.`,
     });
   }
 
@@ -535,15 +612,17 @@ export async function distributeBulkLeads({
     ? targetUnits.some((u) => Boolean(u.round_robin_enabled))
     : true;
 
-  // Fetch active eligible counsellors (either explicit list or across all selected units)
+  // Fetch active eligible counsellors ONLY from units with Round Robin enabled
   let eligibleCounsellors = [];
   if (isDistribute && selectedCounsellors.length > 0) {
     const ph = selectedCounsellors.map(() => "?").join(", ");
     const [rows] = await db.query(
       `SELECT u.id, u.name, u.employee_id, u.unit_id, un.name AS unit_name
        FROM users u
-       LEFT JOIN units un ON u.unit_id = un.id
-       WHERE u.role = 'Counsellor' AND u.is_active = 1 AND u.name IN (${ph})
+       INNER JOIN units un ON u.unit_id = un.id
+       WHERE u.role = 'Counsellor' AND u.is_active = 1
+         AND un.is_active = 1 AND un.round_robin_enabled = 1
+         AND u.name IN (${ph})
        ORDER BY u.id ASC`,
       selectedCounsellors
     );
@@ -555,8 +634,10 @@ export async function distributeBulkLeads({
       const [rows] = await db.query(
         `SELECT u.id, u.name, u.employee_id, u.unit_id, un.name AS unit_name
          FROM users u
-         LEFT JOIN units un ON u.unit_id = un.id
-         WHERE u.role = 'Counsellor' AND u.is_active = 1 AND u.unit_id IN (${ph})
+         INNER JOIN units un ON u.unit_id = un.id
+         WHERE u.role = 'Counsellor' AND u.is_active = 1
+           AND un.is_active = 1 AND un.round_robin_enabled = 1
+           AND u.unit_id IN (${ph})
          ORDER BY u.id ASC`,
         rrUnitIds
       );
@@ -629,7 +710,7 @@ export async function distributeBulkLeads({
       assignmentTimelineEvent = {
         date: now,
         event: "Lead Assigned via Round Robin",
-        detail: `Sequentially assigned to ${assignedCounsellor} (${unit.name}) during bulk upload by ${actor}`,
+        detail: `Sequentially assigned to ${assignedCounsellor} (${counsellor.unit_name || unit?.name || "Round Robin"}) during bulk upload by ${actor}`,
       };
     } else {
       totalUnassigned++;
@@ -704,7 +785,7 @@ export async function distributeBulkLeads({
         JSON.stringify(leadRecord.notes || []),
         JSON.stringify(leadRecord.followUps || []),
         JSON.stringify(leadRecord.timeline || []),
-        unit.id,
+        resolvedUnitId,
         assignedCounsellorId,
       ]
     );
@@ -713,7 +794,7 @@ export async function distributeBulkLeads({
   }
 
   // Update unit's last assigned counsellor if any assignments were made
-  if (lastAssignedId !== unit.last_assigned_counsellor_id) {
+  if (unit && lastAssignedId !== unit.last_assigned_counsellor_id) {
     await db.query(
       "UPDATE units SET last_assigned_counsellor_id = ? WHERE id = ?",
       [lastAssignedId, unit.id]
@@ -739,7 +820,7 @@ export async function distributeBulkLeads({
 
   return {
     success: true,
-    unit: { id: unit.id, name: unit.name, round_robin_enabled: rrEnabled },
+    unit: unit ? { id: unit.id, name: unit.name, round_robin_enabled: rrEnabled } : null,
     mode,
     totalUploaded,
     totalPrimary,
@@ -938,16 +1019,6 @@ export async function autoDistributePendingLeads(db = getDbPool()) {
           includeUnassignedUnit: false,
         }).catch(() => {});
       }
-    }
-
-    const defaultUnit = await getDefaultRoundRobinUnit(db);
-    if (defaultUnit) {
-      await distributeUnassignedLeads({
-        db,
-        unitIdentifier: defaultUnit.id,
-        actor: "Auto Round Robin",
-        includeUnassignedUnit: true,
-      }).catch(() => {});
     }
   } catch (err) {
     console.warn("autoDistributePendingLeads notice:", err.message);

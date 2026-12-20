@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Building2, MapPin } from "lucide-react";
+import { Building2, MapPin, Power } from "lucide-react";
 import { useCrud } from "@/features/admin/hooks/useCrud";
 import {
   SectionShell, EmptyState,
@@ -11,7 +11,7 @@ import {
 import { useToast } from "@/components/ui/Toast";
 import { cn } from "@/lib/utils";
 
-const EMPTY_FORM = { name: "", location: "", head_user_id: "", round_robin_enabled: 1, allowed_sources: [] };
+const EMPTY_FORM = { name: "", location: "", head_user_id: "", round_robin_enabled: 0, allowed_sources: [] };
 
 export default function AdminUnitsPage() {
   const { addToast } = useToast();
@@ -22,7 +22,7 @@ export default function AdminUnitsPage() {
   const {
     items: units, loading, modalOpen, setModalOpen, editItem,
     deleteTarget, setDeleteTarget, saving,
-    form, setForm, openAdd, openEdit, save, remove, refresh,
+    form, setForm, openAdd, openEdit, save, remove, refresh, toggleActive,
   } = useCrud({ endpoint: "/api/admin/units", emptyForm: EMPTY_FORM, itemKey: "units" });
 
   useEffect(() => {
@@ -64,6 +64,21 @@ export default function AdminUnitsPage() {
     const result = await remove();
     if (result?.error) addToast({ title: "Error", description: result.error, type: "error" });
     else addToast({ title: "Deleted", description: "Unit removed", type: "success" });
+  };
+
+  const handleToggleActive = async (u) => {
+    const result = await toggleActive(u);
+    if (result?.error) {
+      addToast({ title: "Error", description: result.error, type: "error" });
+    } else {
+      addToast({
+        title: "Success",
+        description: u.is_active
+          ? `Unit "${u.name}" deactivated. Unit Head and Counsellors can no longer log in.`
+          : `Unit "${u.name}" activated.`,
+        type: "success",
+      });
+    }
   };
 
   const filtered = units.filter((u) => {
@@ -144,10 +159,28 @@ export default function AdminUnitsPage() {
               </div>
 
               <div className="flex items-center gap-2 pt-3 border-t border-slate-100">
-                <button onClick={() => openEdit(u)} className="flex-1 py-1.5 rounded-lg text-xs font-medium border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors flex items-center gap-1.5 justify-center">
+                <button
+                  onClick={() => openEdit(u)}
+                  className="flex-1 py-1.5 rounded-lg text-xs font-medium border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors flex items-center gap-1.5 justify-center"
+                >
                   Edit
                 </button>
-                <button onClick={() => setDeleteTarget(u)} className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors">
+                <button
+                  onClick={() => handleToggleActive(u)}
+                  className={`flex-1 py-1.5 rounded-lg text-xs font-medium border transition-colors flex items-center gap-1.5 justify-center ${
+                    u.is_active
+                      ? "border-amber-200 text-amber-700 bg-amber-50/60 hover:bg-amber-100"
+                      : "border-emerald-200 text-emerald-700 bg-emerald-50/60 hover:bg-emerald-100"
+                  }`}
+                >
+                  <Power className="h-3.5 w-3.5" />
+                  {u.is_active ? "Deactivate" : "Activate"}
+                </button>
+                <button
+                  onClick={() => setDeleteTarget(u)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                  title="Delete unit"
+                >
                   <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
                 </button>
               </div>

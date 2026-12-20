@@ -24,23 +24,42 @@ export async function POST(request) {
     }
 
     const [rows] = await db.query(
-      `SELECT u.*, un.name AS unit_name
+      `SELECT u.*, un.name AS unit_name, un.is_active AS unit_is_active
        FROM users u
        LEFT JOIN units un ON u.unit_id = un.id
        WHERE (LOWER(u.employee_id) = LOWER(?) OR LOWER(u.email) = LOWER(?))
-         AND u.is_active = 1
        LIMIT 1`,
       [cleanIdentifier, cleanIdentifier]
     );
 
     if (rows.length === 0) {
       return NextResponse.json(
-        { success: false, error: "No active account found for that Email or Employee ID." },
+        { success: false, error: "No account found for that Email or Employee ID." },
         { status: 404 }
       );
     }
 
     const user = rows[0];
+
+    if (!Number(user.is_active)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Your account is inactive. Login is blocked — please contact your Administrator.",
+        },
+        { status: 403 }
+      );
+    }
+
+    if (user.role !== "Admin" && user.unit_id && Number(user.unit_is_active) === 0) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Your unit "${user.unit_name || "assigned unit"}" is currently inactive. Login is blocked — please contact your Administrator.`,
+        },
+        { status: 403 }
+      );
+    }
 
     if (!user.email || !String(user.email).includes("@")) {
       return NextResponse.json(

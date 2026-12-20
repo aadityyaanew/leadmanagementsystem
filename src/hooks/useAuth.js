@@ -28,6 +28,12 @@ export function useAuth() {
               localStorage.setItem(AUTH_STORAGE_KEY, "true");
               localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(data.session));
             } catch {}
+          } else if (data.blocked) {
+            setSession(null);
+            try {
+              localStorage.setItem(AUTH_STORAGE_KEY, "false");
+              localStorage.removeItem(USER_STORAGE_KEY);
+            } catch {}
           } else {
             // Fall back to localStorage
             const isAuth = localStorage.getItem(AUTH_STORAGE_KEY) === "true";

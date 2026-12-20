@@ -22,6 +22,46 @@ function parseMetaFieldData(fieldData = []) {
   return map;
 }
 
+function extractMetaCourse(fields = {}) {
+  const exactKeys = [
+    "course",
+    "preferred_course",
+    "course_interested_in",
+    "course_intrested_in",
+    "course_interested",
+    "interested_course",
+    "selected_course",
+    "select_course",
+    "which_course",
+    "online_degree",
+    "preferred_degree",
+    "degree",
+    "program",
+    "preferred_program",
+    "interested_in",
+  ];
+  for (const key of exactKeys) {
+    if (fields[key]) return fields[key];
+  }
+
+  // Fuzzy match Meta form question labels (e.g. "which_online_degree...", "course_interested_in?")
+  const entries = Object.entries(fields);
+  const fuzzyPatterns = [
+    (k) => k.includes("online") && k.includes("degree"),
+    (k) => k.includes("course") && (k.includes("interest") || k.includes("intrest")),
+    (k) => k.includes("course") && !k.includes("fee") && !k.includes("duration") && !k.includes("mode"),
+    (k) => k.includes("degree") || k.includes("program"),
+  ];
+
+  for (const matcher of fuzzyPatterns) {
+    for (const [k, v] of entries) {
+      if (v && matcher(k.toLowerCase())) return v;
+    }
+  }
+
+  return "";
+}
+
 function buildMetaNotes(fields, metaInfo, accountName) {
   const parts = [];
   if (accountName) parts.push(`Meta Account: ${accountName}`);
@@ -191,12 +231,7 @@ export async function POST(request) {
           "Meta Lead";
         const mobile = fields.phone_number || fields.mobile || fields.phone || "";
         const email = (fields.email || "").trim().toLowerCase();
-        const course =
-          fields.course ||
-          fields.preferred_course ||
-          fields.program ||
-          graphData.campaign_name ||
-          "";
+        const course = extractMetaCourse(fields);
 
         const leadData = {
           name: fullName,

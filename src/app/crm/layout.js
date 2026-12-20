@@ -17,8 +17,12 @@ import {
   BarChart3,
   KeyRound,
   ExternalLink,
+  Calculator,
+  Wallet,
 } from "lucide-react";
 import { ROLE_PERMISSIONS, getRoleLabel, getRoleBadgeClass } from "@/lib/auth";
+import { EmiCalculatorModal } from "@/components/common/EmiCalculatorModal";
+import { PayoutCalculatorModal } from "@/components/common/PayoutCalculatorModal";
 
 /**
  * CRM Layout with real session-based sidebar navigation.
@@ -31,6 +35,8 @@ export default function CRMLayout({ children }) {
   const [session, setSession] = useState(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [desktopSidebarClosed, setDesktopSidebarClosed] = useState(false);
+  const [emiOpen, setEmiOpen] = useState(false);
+  const [payoutOpen, setPayoutOpen] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
   const router = useRouter();
   const pathname = usePathname();
@@ -83,6 +89,8 @@ export default function CRMLayout({ children }) {
 
   const role = session?.role || null;
   const permissions = role ? (ROLE_PERMISSIONS[role] || {}) : {};
+  const canAccessPayout =
+    role === "Admin" || (role === "UnitHead" && Boolean(session?.can_access_payout));
 
   // Navigation items with permission checks
   const navItems = [
@@ -228,6 +236,24 @@ export default function CRMLayout({ children }) {
                 </Link>
               );
             })}
+          <button
+            type="button"
+            onClick={() => { setSidebarOpen(false); setEmiOpen(true); }}
+            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:text-[#8B1E1E] hover:bg-rose-50/70 transition-all group"
+          >
+            <Calculator className="h-4 w-4 flex-shrink-0 text-slate-400 group-hover:text-[#8B1E1E] transition-colors" />
+            <span className="flex-1 text-left">EMI Calculator</span>
+          </button>
+          {canAccessPayout && (
+            <button
+              type="button"
+              onClick={() => { setSidebarOpen(false); setPayoutOpen(true); }}
+              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:text-[#8B1E1E] hover:bg-rose-50/70 transition-all group"
+            >
+              <Wallet className="h-4 w-4 flex-shrink-0 text-slate-400 group-hover:text-[#8B1E1E] transition-colors" />
+              <span className="flex-1 text-left">Payout Calculator</span>
+            </button>
+          )}
           <a
             href="https://aps.comparedegree.com"
             target="_blank"
@@ -294,6 +320,11 @@ export default function CRMLayout({ children }) {
           {children}
         </main>
       </div>
+
+      <EmiCalculatorModal open={emiOpen} onClose={() => setEmiOpen(false)} />
+      {canAccessPayout && (
+        <PayoutCalculatorModal open={payoutOpen} onClose={() => setPayoutOpen(false)} />
+      )}
     </div>
   );
 }

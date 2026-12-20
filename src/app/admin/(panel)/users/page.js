@@ -1,19 +1,19 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Eye, EyeOff, Users } from "lucide-react";
+import { Eye, EyeOff, Users, AlertTriangle } from "lucide-react";
 import { useCrud } from "@/features/admin/hooks/useCrud";
 import {
   SectionShell, EmptyState,
   AdminTable, RowActions,
   AdminModal, ModalActions, FormField, AdminInput, AdminSelect,
-  ConfirmDeleteModal, StatusBadge, RoleBadge, Avatar,
+  StatusBadge, RoleBadge, Avatar,
 } from "@/features/admin/components/ui";
 import { useToast } from "@/components/ui/Toast";
 
 const EMPTY_FORM = {
   name: "", email: "", employee_id: "", password: "",
-  role: "Counsellor", phone: "", unit_id: "", mask_contact: 0,
+  role: "Counsellor", phone: "", unit_id: "", mask_contact: 0, can_access_payout: 0,
 };
 
 export default function AdminUsersPage() {
@@ -21,11 +21,13 @@ export default function AdminUsersPage() {
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("ALL");
   const [showPassword, setShowPassword] = useState(false);
+  const [reassignTo, setReassignTo] = useState("unit_head");
+  const [deleting, setDeleting] = useState(false);
 
   const {
     items: users, loading, modalOpen, setModalOpen, editItem,
     deleteTarget, setDeleteTarget, saving,
-    form, setForm, openAdd, openEdit, save, remove, refresh, toggleActive,
+    form, setForm, openAdd, openEdit, save, refresh, toggleActive,
   } = useCrud({ endpoint: "/api/admin/users", emptyForm: EMPTY_FORM, itemKey: "users" });
 
   // Fetch units for the unit selector in the form
@@ -47,10 +49,76 @@ export default function AdminUsersPage() {
     else if (result?.success) addToast({ title: "Success", description: editItem ? "User updated" : "User added", type: "success" });
   };
 
+  const deleteTargetUnit = deleteTarget
+    ? units.find((un) => String(un.id) === String(deleteTarget.unit_id))
+    : null;
+  const alternateUnitHead = deleteTarget
+    ? users.find(
+        (usr) =>
+          usr.role === "UnitHead" &&
+          usr.is_active &&
+          String(usr.unit_id) === String(deleteTarget?.unit_id) &&
+          usr.id !== deleteTarget?.id
+      ) ||
+      (deleteTargetUnit?.head_user_id &&
+      deleteTargetUnit.head_user_id !== deleteTarget.id &&
+      deleteTargetUnit?.head_name
+        ? { id: deleteTargetUnit.head_user_id, name: deleteTargetUnit.head_name }
+        : null)
+    : null;
+  const hasUnitHeadForDelete = Boolean(alternateUnitHead);
+  const deleteUnitHeadLabel = alternateUnitHead?.name || "Unit Owner";
+  const unitCounsellorsCount = deleteTarget?.unit_id
+    ? users.filter(
+        (usr) =>
+          usr.role === "Counsellor" &&
+          usr.is_active &&
+          String(usr.unit_id) === String(deleteTarget.unit_id) &&
+          usr.id !== deleteTarget.id
+      ).length
+    : 0;
+
+  const openDeleteModal = (user) => {
+    setDeleteTarget(user);
+    setReassignTo(user.unit_id ? "round_robin" : "admin");
+  };
+
   const handleDelete = async () => {
-    const result = await remove();
-    if (result?.error) addToast({ title: "Error", description: result.error, type: "error" });
-    else addToast({ title: "Success", description: "User deleted", type: "success" });
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      const params = new URLSearchParams({
+        id: String(deleteTarget.id),
+        reassignTo,
+      });
+      const res = await fetch(`/api/admin/users?${params.toString()}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!data.success) throw new Error(data.error || "Failed to delete user");
+
+      const leadSummary =
+        data.leadsCount > 0
+          ? data.reassignedTo
+            ? ` ${data.leadsCount} lead(s) reassigned to ${data.reassignedTo}.`
+            : ` ${data.leadsCount} lead(s) set to Unassigned.`
+          : "";
+      addToast({
+        title: "User Deleted",
+        description: `${deleteTarget.name} removed.${leadSummary}`,
+        type: "success",
+      });
+      setDeleteTarget(null);
+      refresh();
+    } catch (err) {
+      addToast({
+        title: "Error",
+        description: err.message || "Failed to delete user",
+        type: "error",
+      });
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const handleToggle = async (u) => {
@@ -113,6 +181,11 @@ export default function AdminUsersPage() {
                       Masked
                     </span>
                   )}
+                  {u.role === "UnitHead" && Boolean(u.can_access_payout) && (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[#FDF2F2] text-[#8B1E1E] border border-rose-200">
+                      Payout
+                    </span>
+                  )}
                 </div>
               </td>
               <td className="px-4 py-3 text-slate-600">{u.phone || <span className="text-slate-300">—</span>}</td>
@@ -123,7 +196,7 @@ export default function AdminUsersPage() {
                   onToggle={() => handleToggle(u)}
                   isActive={u.is_active}
                   onEdit={() => openEdit(u)}
-                  onDelete={() => setDeleteTarget(u)}
+                  onDelete={() => openDeleteModal(u)}
                 />
               </td>
             </tr>
@@ -134,8 +207,8 @@ export default function AdminUsersPage() {
       {/* Add / Edit Modal */}
       <AdminModal open={modalOpen} onClose={() => setModalOpen(false)} title={editItem ? "Edit User" : "Add New User"} size="md">
         <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-4">
-            <div className="col-span-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
+            <div className="sm:col-span-2">
               <FormField label="Full Name" required>
                 <AdminInput value={form.name} onChange={(e) => setForm(p => ({ ...p, name: e.target.value }))} placeholder="e.g. Rahul Sharma" />
               </FormField>
@@ -175,7 +248,7 @@ export default function AdminUsersPage() {
               </div>
             </FormField>
             {form.role === "Counsellor" && (
-              <div className="col-span-2 pt-1">
+              <div className="sm:col-span-2 pt-1">
                 <label className="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50/70 cursor-pointer">
                   <div>
                     <div className="text-xs font-semibold text-slate-800">
@@ -194,12 +267,182 @@ export default function AdminUsersPage() {
                 </label>
               </div>
             )}
+            {form.role === "UnitHead" && (
+              <div className="sm:col-span-2 pt-1">
+                <label className="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50/70 cursor-pointer">
+                  <div>
+                    <div className="text-xs font-semibold text-slate-800">
+                      Allow Payout Calculator Access
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      Enables the commission & payout calculator inside this Unit Head&apos;s CMS panel
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(form.can_access_payout)}
+                    onChange={(e) => setForm(p => ({ ...p, can_access_payout: e.target.checked ? 1 : 0 }))}
+                    className="h-4 w-4 rounded border-slate-300 text-[#8B1E1E] focus:ring-[#8B1E1E]"
+                  />
+                </label>
+              </div>
+            )}
           </div>
           <ModalActions onCancel={() => setModalOpen(false)} onSave={handleSave} saving={saving} saveLabel={editItem ? "Update User" : "Add User"} />
         </div>
       </AdminModal>
 
-      <ConfirmDeleteModal open={!!deleteTarget} name={deleteTarget?.name} onConfirm={handleDelete} onCancel={() => setDeleteTarget(null)} />
+      <AdminModal
+        open={!!deleteTarget}
+        onClose={() => !deleting && setDeleteTarget(null)}
+        title="Delete User & Reassign Leads"
+        size="md"
+      >
+        <div className="space-y-4">
+          <div className="flex items-start gap-3 p-3.5 rounded-xl bg-red-50 border border-red-200/80 text-red-800">
+            <AlertTriangle className="h-5 w-5 text-red-600 shrink-0 mt-0.5" />
+            <div className="text-xs leading-relaxed">
+              <p className="font-semibold text-red-900">
+                Delete &ldquo;{deleteTarget?.name}&rdquo; ({deleteTarget?.role === "UnitHead" ? "Unit Head" : "Counsellor"})?
+              </p>
+              <p className="mt-0.5">
+                Choose where all existing leads assigned to this user should go before deletion.
+                You can also deactivate the user instead to keep their account history intact.
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <p className="text-xs font-semibold text-slate-700">Reassign leads to:</p>
+
+            {deleteTarget?.unit_id && (
+              <>
+                <label
+                  className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${
+                    reassignTo === "round_robin"
+                      ? "border-[#8B1E1E] bg-rose-50/50"
+                      : "border-slate-200 hover:bg-slate-50"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="reassignTo"
+                    value="round_robin"
+                    checked={reassignTo === "round_robin"}
+                    onChange={() => setReassignTo("round_robin")}
+                    className="mt-0.5 text-[#8B1E1E] focus:ring-[#8B1E1E]"
+                  />
+                  <div className="text-xs">
+                    <span className="font-semibold text-slate-900 block">
+                      Distribute in Round Robin ({deleteTargetUnit?.name || "Unit"})
+                    </span>
+                    <span className="text-slate-500">
+                      {unitCounsellorsCount > 0
+                        ? `Splits leads evenly among ${unitCounsellorsCount} active counsellor${unitCounsellorsCount === 1 ? "" : "s"} in this unit.`
+                        : hasUnitHeadForDelete
+                        ? `No active counsellors left — assigns leads to ${deleteUnitHeadLabel}.`
+                        : "No active counsellors or other Unit Head left in this unit — leads will be left Unassigned."}
+                    </span>
+                  </div>
+                </label>
+
+                <label
+                  className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${
+                    reassignTo === "unit_head"
+                      ? "border-[#8B1E1E] bg-rose-50/50"
+                      : "border-slate-200 hover:bg-slate-50"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="reassignTo"
+                    value="unit_head"
+                    checked={reassignTo === "unit_head"}
+                    onChange={() => setReassignTo("unit_head")}
+                    className="mt-0.5 text-[#8B1E1E] focus:ring-[#8B1E1E]"
+                  />
+                  <div className="text-xs">
+                    <span className="font-semibold text-slate-900 block">
+                      {deleteTarget?.role === "UnitHead" ? "Available Unit Head" : "Unit Owner"} (
+                      {hasUnitHeadForDelete ? deleteUnitHeadLabel : "No other active Unit Head"})
+                    </span>
+                    <span className="text-slate-500">
+                      {hasUnitHeadForDelete
+                        ? `Transfers all leads to ${deleteUnitHeadLabel} (${deleteTargetUnit?.name || "same unit"}).`
+                        : "No other active Unit Head found for this unit — leads will be left Unassigned."}
+                    </span>
+                  </div>
+                </label>
+              </>
+            )}
+
+            <label
+              className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${
+                reassignTo === "admin"
+                  ? "border-[#8B1E1E] bg-rose-50/50"
+                  : "border-slate-200 hover:bg-slate-50"
+              }`}
+            >
+              <input
+                type="radio"
+                name="reassignTo"
+                value="admin"
+                checked={reassignTo === "admin"}
+                onChange={() => setReassignTo("admin")}
+                className="mt-0.5 text-[#8B1E1E] focus:ring-[#8B1E1E]"
+              />
+              <div className="text-xs">
+                <span className="font-semibold text-slate-900 block">Super Admin</span>
+                <span className="text-slate-500">
+                  Transfers all leads directly to the Super Admin account.
+                </span>
+              </div>
+            </label>
+
+            <label
+              className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${
+                reassignTo === "unassigned"
+                  ? "border-[#8B1E1E] bg-rose-50/50"
+                  : "border-slate-200 hover:bg-slate-50"
+              }`}
+            >
+              <input
+                type="radio"
+                name="reassignTo"
+                value="unassigned"
+                checked={reassignTo === "unassigned"}
+                onChange={() => setReassignTo("unassigned")}
+                className="mt-0.5 text-[#8B1E1E] focus:ring-[#8B1E1E]"
+              />
+              <div className="text-xs">
+                <span className="font-semibold text-slate-900 block">Leave Unassigned</span>
+                <span className="text-slate-500">
+                  Removes the owner so leads can be distributed later.
+                </span>
+              </div>
+            </label>
+          </div>
+
+          <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-100">
+            <button
+              type="button"
+              disabled={deleting}
+              onClick={() => setDeleteTarget(null)}
+              className="px-4 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={deleting}
+              onClick={handleDelete}
+              className="px-5 py-2 rounded-xl bg-red-600 text-white text-sm font-semibold hover:bg-red-700 transition-colors disabled:opacity-60"
+            >
+              {deleting ? "Deleting & Reassigning…" : "Delete User"}
+            </button>
+          </div>
+        </div>
+      </AdminModal>
     </SectionShell>
   );
 }

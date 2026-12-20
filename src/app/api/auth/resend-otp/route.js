@@ -22,9 +22,11 @@ export async function POST(request) {
     }
 
     const [rows] = await db.query(
-      `SELECT o.*, u.name, u.email, u.is_active
+      `SELECT o.*, u.name, u.email, u.role, u.unit_id, u.is_active,
+              un.name AS unit_name, un.is_active AS unit_is_active
        FROM login_otps o
        JOIN users u ON o.user_id = u.id
+       LEFT JOIN units un ON u.unit_id = un.id
        WHERE o.token = ?
        LIMIT 1`,
       [tempToken]
@@ -38,9 +40,19 @@ export async function POST(request) {
     }
 
     const record = rows[0];
-    if (!record.is_active || !record.email) {
+    if (!Number(record.is_active) || !record.email) {
       return NextResponse.json(
-        { success: false, error: "Account is inactive or missing an email address." },
+        { success: false, error: "Your account is inactive or missing an email address." },
+        { status: 403 }
+      );
+    }
+
+    if (record.role !== "Admin" && record.unit_id && Number(record.unit_is_active) === 0) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Your unit "${record.unit_name || "assigned unit"}" is currently inactive. Login is blocked.`,
+        },
         { status: 403 }
       );
     }

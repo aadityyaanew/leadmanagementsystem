@@ -230,10 +230,34 @@ export function LeadsTable({
                           <span className={cn("h-1.5 w-1.5 rounded-full", statusMeta.dot)} />
                           {lead.status}
                         </span>
+                        {columnsVisibility.counsellor && (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-[#8B1E1E] border border-rose-200/70 max-w-[140px]">
+                            <span className="h-3.5 w-3.5 rounded-full bg-white text-[#8B1E1E] flex items-center justify-center text-[8px] font-bold shrink-0">
+                              {getInitials(lead.counsellor || "Unassigned")}
+                            </span>
+                            <span className="truncate">{lead.counsellor || "Unassigned"}</span>
+                          </span>
+                        )}
                         {lead.course && (
                           <span className="text-[11px] text-slate-500 truncate max-w-[140px]">
                             {lead.course}
                           </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-1.5 mt-1 text-[10px] text-slate-400">
+                        <span className="font-mono">{lead.id}</span>
+                        {lead.source && (
+                          <>
+                            <span>•</span>
+                            <span className="truncate max-w-[120px]">{lead.source}</span>
+                          </>
+                        )}
+                        {columnsVisibility.center && lead.center && (
+                          <>
+                            <span>•</span>
+                            <span className="truncate max-w-[100px]">{lead.center}</span>
+                          </>
                         )}
                       </div>
                     </div>
@@ -631,7 +655,7 @@ export function LeadsTable({
                     {columnsVisibility.center && (
                       <td className={densityStyles[density]}>
                         <div className="text-slate-700 truncate max-w-[150px]">
-                          {lead.center}
+                          {lead.center || "—"}
                         </div>
                       </td>
                     )}
@@ -647,10 +671,10 @@ export function LeadsTable({
                                 className="flex items-center gap-1.5 rounded-md px-1.5 py-1 text-slate-700 hover:bg-slate-100 transition-colors"
                               >
                                 <div className="h-5 w-5 rounded-full bg-rose-50 text-[#8B1E1E] border border-rose-200/50 flex items-center justify-center text-[10px] font-bold">
-                                  {getInitials(lead.counsellor)}
+                                  {getInitials(lead.counsellor || "Unassigned")}
                                 </div>
                                 <span className="truncate max-w-[110px] font-medium text-slate-800">
-                                  {lead.counsellor}
+                                  {lead.counsellor || "Unassigned"}
                                 </span>
                               </button>
                             }
@@ -669,10 +693,10 @@ export function LeadsTable({
                         ) : (
                           <div className="flex items-center gap-1.5">
                             <div className="h-5 w-5 rounded-full bg-rose-50 text-[#8B1E1E] border border-rose-200/50 flex items-center justify-center text-[10px] font-bold">
-                              {getInitials(lead.counsellor)}
+                              {getInitials(lead.counsellor || "Unassigned")}
                             </div>
                             <span className="truncate max-w-[110px] text-slate-800 font-medium">
-                              {lead.counsellor}
+                              {lead.counsellor || "Unassigned"}
                             </span>
                           </div>
                         )}

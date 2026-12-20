@@ -1,5 +1,22 @@
 import { NextResponse } from "next/server";
+import { cookies } from "next/headers";
 import { getDbPool, initDatabase } from "@/lib/db";
+import { SESSION_COOKIE, parseSessionCookie } from "@/lib/auth";
+
+async function requireAdmin(request) {
+  let cookieVal = request.cookies.get(SESSION_COOKIE)?.value;
+  if (!cookieVal) {
+    try {
+      const store = await cookies();
+      cookieVal = store.get(SESSION_COOKIE)?.value;
+    } catch {}
+  }
+  const session = parseSessionCookie(cookieVal);
+  if (!session || session.role !== "Admin") {
+    return null;
+  }
+  return session;
+}
 
 function parseAllowedSources(val) {
   if (!val) return [];
@@ -36,16 +53,20 @@ export async function GET() {
 
 export async function POST(request) {
   try {
+    const admin = await requireAdmin(request);
+    if (!admin) {
+      return NextResponse.json({ success: false, error: "Only Admin can create units." }, { status: 403 });
+    }
     await initDatabase();
     const db = getDbPool();
     const body = await request.json();
-    const { name, location, head_user_id, round_robin_enabled = 1, allowed_sources = [] } = body;
+    const { name, location, head_user_id, round_robin_enabled = 0, allowed_sources = [] } = body;
 
     if (!name) {
       return NextResponse.json({ success: false, error: "Unit name is required" }, { status: 400 });
     }
 
-    const rrVal = round_robin_enabled === 0 || round_robin_enabled === false ? 0 : 1;
+    const rrVal = round_robin_enabled === 1 || round_robin_enabled === true ? 1 : 0;
     const sourcesJson = JSON.stringify(Array.isArray(allowed_sources) ? allowed_sources : []);
 
     const [result] = await db.query(
@@ -61,6 +82,10 @@ export async function POST(request) {
 
 export async function PUT(request) {
   try {
+    const admin = await requireAdmin(request);
+    if (!admin) {
+      return NextResponse.json({ success: false, error: "Only Admin can update or deactivate units." }, { status: 403 });
+    }
     await initDatabase();
     const db = getDbPool();
     const body = await request.json();
@@ -78,7 +103,7 @@ export async function PUT(request) {
     if (head_user_id !== undefined) { updates.push("head_user_id = ?"); values.push(head_user_id || null); }
     if (is_active !== undefined) { updates.push("is_active = ?"); values.push(is_active); }
     if (round_robin_enabled !== undefined) {
-      const rrVal = round_robin_enabled === 0 || round_robin_enabled === false ? 0 : 1;
+      const rrVal = round_robin_enabled === 1 || round_robin_enabled === true ? 1 : 0;
       updates.push("round_robin_enabled = ?");
       values.push(rrVal);
     }
@@ -91,10 +116,39 @@ export async function PUT(request) {
       return NextResponse.json({ success: false, error: "No fields to update" }, { status: 400 });
     }
 
+    // Load existing unit before update so we can sync renamed unit across leads & call_logs
+    const [existingRows] = await db.query(
+      "SELECT id, name FROM units WHERE id = ? LIMIT 1",
+      [id]
+    );
+    if (existingRows.length === 0) {
+      return NextResponse.json({ success: false, error: "Unit not found" }, { status: 404 });
+    }
+    const existingUnit = existingRows[0];
+
     values.push(id);
     await db.query(`UPDATE units SET ${updates.join(", ")} WHERE id = ?`, values);
 
-    return NextResponse.json({ success: true });
+    const oldName = String(existingUnit.name || "").trim();
+    const newName = name !== undefined ? String(name).trim() : oldName;
+    const nameChanged = name !== undefined && oldName && newName && oldName !== newName;
+
+    if (nameChanged) {
+      await db.query(
+        `UPDATE leads
+         SET center = ?, unit_id = ?
+         WHERE unit_id = ? OR LOWER(TRIM(center)) = LOWER(TRIM(?))`,
+        [newName, id, id, oldName]
+      );
+      await db.query(
+        `UPDATE call_logs
+         SET unit_name = ?, unit_id = ?
+         WHERE unit_id = ? OR LOWER(TRIM(unit_name)) = LOWER(TRIM(?))`,
+        [newName, id, id, oldName]
+      );
+    }
+
+    return NextResponse.json({ success: true, synced: { nameChanged } });
   } catch (error) {
     console.error("PUT /api/admin/units error:", error);
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
@@ -103,6 +157,10 @@ export async function PUT(request) {
 
 export async function DELETE(request) {
   try {
+    const admin = await requireAdmin(request);
+    if (!admin) {
+      return NextResponse.json({ success: false, error: "Only Admin can delete units." }, { status: 403 });
+    }
     await initDatabase();
     const db = getDbPool();
     const { searchParams } = new URL(request.url);
@@ -111,6 +169,25 @@ export async function DELETE(request) {
     if (!id) {
       return NextResponse.json({ success: false, error: "id parameter required" }, { status: 400 });
     }
+
+    const [existingRows] = await db.query(
+      "SELECT id, name FROM units WHERE id = ? LIMIT 1",
+      [id]
+    );
+    if (existingRows.length === 0) {
+      return NextResponse.json({ success: false, error: "Unit not found" }, { status: 404 });
+    }
+    const deletedUnit = existingRows[0];
+
+    // Unlink unit from leads, users, and call_logs (preserving historical call_logs.unit_name)
+    await db.query(
+      `UPDATE leads
+       SET unit_id = NULL, center = NULL
+       WHERE unit_id = ? OR LOWER(TRIM(center)) = LOWER(TRIM(?))`,
+      [id, deletedUnit.name || ""]
+    );
+    await db.query("UPDATE users SET unit_id = NULL WHERE unit_id = ?", [id]);
+    await db.query("UPDATE call_logs SET unit_id = NULL WHERE unit_id = ?", [id]);
 
     await db.query("DELETE FROM units WHERE id = ?", [id]);
     return NextResponse.json({ success: true });

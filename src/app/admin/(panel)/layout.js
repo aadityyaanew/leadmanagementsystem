@@ -20,7 +20,11 @@ import {
   ExternalLink,
   Webhook,
   Tag,
+  Calculator,
+  Wallet,
 } from "lucide-react";
+import { EmiCalculatorModal } from "@/components/common/EmiCalculatorModal";
+import { PayoutCalculatorModal } from "@/components/common/PayoutCalculatorModal";
 
 const NAV_ITEMS = [
   { href: "/admin/dashboard", label: "Overview",  icon: LayoutDashboard, exact: true },
@@ -38,6 +42,8 @@ export default function AdminLayout({ children }) {
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [desktopCollapsed, setDesktopCollapsed] = useState(false);
+  const [emiOpen, setEmiOpen] = useState(false);
+  const [payoutOpen, setPayoutOpen] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(null);
   const [userRole, setUserRole] = useState(null);
 
@@ -166,6 +172,24 @@ export default function AdminLayout({ children }) {
               </Link>
             );
           })}
+          <button
+            type="button"
+            onClick={() => { setSidebarOpen(false); setEmiOpen(true); }}
+            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:text-[#8B1E1E] hover:bg-rose-50/70 transition-all group"
+          >
+            <Calculator className="h-4 w-4 flex-shrink-0 text-slate-400 group-hover:text-[#8B1E1E] transition-colors" />
+            <span className="flex-1 text-left">EMI Calculator</span>
+          </button>
+          {userRole === "ADMIN" && (
+            <button
+              type="button"
+              onClick={() => { setSidebarOpen(false); setPayoutOpen(true); }}
+              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:text-[#8B1E1E] hover:bg-rose-50/70 transition-all group"
+            >
+              <Wallet className="h-4 w-4 flex-shrink-0 text-slate-400 group-hover:text-[#8B1E1E] transition-colors" />
+              <span className="flex-1 text-left">Payout Calculator</span>
+            </button>
+          )}
           <a
             href="https://aps.comparedegree.com"
             target="_blank"
@@ -225,6 +249,11 @@ export default function AdminLayout({ children }) {
           {children}
         </main>
       </div>
+
+      <EmiCalculatorModal open={emiOpen} onClose={() => setEmiOpen(false)} />
+      {userRole === "ADMIN" && (
+        <PayoutCalculatorModal open={payoutOpen} onClose={() => setPayoutOpen(false)} />
+      )}
     </div>
   );
 }

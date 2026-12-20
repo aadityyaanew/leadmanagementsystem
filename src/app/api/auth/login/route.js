@@ -28,12 +28,12 @@ export async function POST(request) {
     // Flexible identifier lookup (supports email OR employee_id, case-insensitive)
     // Also joins units to fetch unit_name for Unit Heads and Counsellors
     const query = `
-      SELECT u.*, un.name AS unit_name 
+      SELECT u.*, un.name AS unit_name, un.is_active AS unit_is_active
       FROM users u
       LEFT JOIN units un ON u.unit_id = un.id
       WHERE (LOWER(u.employee_id) = LOWER(?) OR LOWER(u.email) = LOWER(?)) 
-        AND u.password = ? 
-        AND u.is_active = 1
+        AND u.password = ?
+      LIMIT 1
     `;
     const params = [cleanIdentifier, cleanIdentifier, cleanPassword];
 
@@ -47,6 +47,26 @@ export async function POST(request) {
     }
 
     const user = rows[0];
+
+    if (!Number(user.is_active)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Your account is inactive. Login is blocked — please contact your Administrator.",
+        },
+        { status: 403 }
+      );
+    }
+
+    if (user.role !== "Admin" && user.unit_id && Number(user.unit_is_active) === 0) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Your unit "${user.unit_name || "assigned unit"}" is currently inactive. Login is blocked — please contact your Administrator.`,
+        },
+        { status: 403 }
+      );
+    }
 
     if (!user.email || !String(user.email).includes("@")) {
       return NextResponse.json(

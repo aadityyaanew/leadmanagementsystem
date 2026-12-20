@@ -610,7 +610,20 @@ export function CRMPage({ embedded = false }) {
         if (matched) targetUnitId = matched.id;
       }
       if (!targetUnitId) {
-        targetUnitId = importUnit || availableUnits[0]?.id;
+        const rrUnitWithCounsellors = availableUnits.find(
+          (u) =>
+            Boolean(u.is_active ?? 1) &&
+            Boolean(u.round_robin_enabled) &&
+            Number(u.eligible_counsellors_count || 0) > 0
+        );
+        const rrUnit = availableUnits.find(
+          (u) => Boolean(u.is_active ?? 1) && Boolean(u.round_robin_enabled)
+        );
+        targetUnitId =
+          rrUnitWithCounsellors?.id ||
+          rrUnit?.id ||
+          importUnit ||
+          availableUnits[0]?.id;
       }
       if (!targetUnitId) {
         addToast({ title: "Unit Required", description: "No unit found to distribute leads.", type: "error" });

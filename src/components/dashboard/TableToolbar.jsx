@@ -274,7 +274,7 @@ export function TableToolbar({
       {/* Advanced Filter Drawer / Bar */}
       {showAdvancedFilters && (
         <div className="rounded-xl border border-slate-200/90 bg-white p-3.5 shadow-xs animate-in fade-in slide-in-from-top-2 duration-150">
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-2.5">
+          <div className="grid grid-cols-1 min-[420px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-2.5">
             {/* Date Range Preset */}
             <div>
               <label className="block text-[11px] font-semibold text-slate-600 mb-1">

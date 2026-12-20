@@ -339,6 +339,32 @@ export async function sendLeadBatchEmail({
   return sendMail({ to, bcc, subject, html, text });
 }
 
+export async function sendUncalledLeadReminderEmail({
+  to,
+  bcc,
+  recipientName,
+  lead = {},
+  minutesWaiting = 15,
+}) {
+  const subject = `Reminder: Fresh Lead Not Called (${minutesWaiting}+ mins) — ${lead.name || lead.id || "Inquiry"}`;
+  const text = `Hello ${recipientName || "User"},\n\nThis is a reminder that the fresh lead below was added over ${minutesWaiting} minutes ago and no call has been logged yet.\n\nLead ID: ${lead.id || "-"}\nName: ${lead.name || "-"}\nMobile: ${lead.mobile || "-"}\nEmail: ${lead.email || "-"}\nCourse: ${lead.course || "-"}\nCollege: ${lead.college || "-"}\nSource: ${lead.source || "-"}\nStatus: ${lead.status || "New Lead"}\n\nPlease call this lead and log your call update in CompareDegree CMS as soon as possible.`;
+
+  const html = wrapEmailLayout({
+    title: "Follow-up Reminder: Call Not Logged",
+    subtitle: `Pending for ${minutesWaiting}+ minutes`,
+    bodyHtml: `
+      <p style="margin:0 0 12px;">Hello <strong>${escapeHtml(recipientName || "User")}</strong>,</p>
+      <p style="margin:0 0 12px; padding:10px 12px; background:#fef2f2; border-left:3px solid #8B1E1E; border-radius:6px; font-size:13px; color:#7f1d1d;">
+        This fresh lead was added more than <strong>${escapeHtml(minutesWaiting)} minutes ago</strong> and <strong>no call has been logged yet</strong>.
+      </p>
+      ${buildLeadDetailsTable(lead)}
+      <p style="margin:14px 0 0; font-size:13px; color:#475569;">Please reach out to this candidate and log the call outcome in CompareDegree CMS right away.</p>
+    `,
+  });
+
+  return sendMail({ to, bcc, subject, html, text });
+}
+
 export function fireAndForgetLeadEmail(db, { counsellorId, counsellorName, unitId, eventType, lead, actor, extraNote }) {
   (async () => {
     try {

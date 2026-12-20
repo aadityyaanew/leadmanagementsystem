@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
+import { getDbPool } from "@/lib/db";
 import { SESSION_COOKIE, parseSessionCookie } from "@/lib/auth";
 
 /**
  * GET /api/auth/session
  * Returns the current server-side session from the cookie.
- * Used by client components that need to know the current user's role
- * without relying solely on localStorage.
+ * Validates against the database so inactive users or users belonging
+ * to an inactive unit are immediately signed out.
  */
 export async function GET() {
   try {
@@ -14,8 +15,60 @@ export async function GET() {
     const sessionCookie = cookieStore.get(SESSION_COOKIE);
     const session = parseSessionCookie(sessionCookie?.value);
 
-    if (!session) {
+    if (!session || !session.id) {
       return NextResponse.json({ authenticated: false, session: null });
+    }
+
+    // Live check that the user and their unit (for non-Admin roles) remain active
+    try {
+      const db = getDbPool();
+      const [rows] = await db.query(
+        `SELECT u.id, u.is_active, u.role, u.unit_id, u.can_access_payout,
+                un.is_active AS unit_is_active, un.name AS unit_name
+         FROM users u
+         LEFT JOIN units un ON u.unit_id = un.id
+         WHERE u.id = ?
+         LIMIT 1`,
+        [session.id]
+      );
+
+      const user = rows[0];
+      const userBlocked = !user || !Number(user.is_active);
+      const unitBlocked =
+        user &&
+        user.role !== "Admin" &&
+        user.unit_id &&
+        Number(user.unit_is_active) === 0;
+
+      if (userBlocked || unitBlocked) {
+        const res = NextResponse.json({
+          authenticated: false,
+          session: null,
+          blocked: true,
+          reason: userBlocked ? "account_inactive" : "unit_inactive",
+        });
+        res.cookies.set(SESSION_COOKIE, "", {
+          httpOnly: false,
+          sameSite: "lax",
+          path: "/",
+          maxAge: 0,
+        });
+        return res;
+      }
+
+      const freshSession = {
+        ...session,
+        role: user.role || session.role,
+        unit_id: user.unit_id ?? session.unit_id,
+        unit_name: user.unit_name ?? session.unit_name,
+        can_access_payout: Boolean(
+          user.role === "Admin" ||
+            (user.role === "UnitHead" && Number(user.can_access_payout))
+        ),
+      };
+      return NextResponse.json({ authenticated: true, session: freshSession });
+    } catch (dbErr) {
+      console.warn("Session live validation warning:", dbErr.message);
     }
 
     return NextResponse.json({ authenticated: true, session });

@@ -22,7 +22,7 @@ export async function POST(request) {
 
     const [rows] = await db.query(
       `SELECT o.*, u.name, u.email, u.employee_id, u.role, u.unit_id, u.avatar, u.phone, u.is_active,
-              un.name AS unit_name
+              u.can_access_payout, un.name AS unit_name, un.is_active AS unit_is_active
        FROM login_otps o
        JOIN users u ON o.user_id = u.id
        LEFT JOIN units un ON u.unit_id = un.id
@@ -47,9 +47,19 @@ export async function POST(request) {
       );
     }
 
-    if (!record.is_active) {
+    if (!Number(record.is_active)) {
       return NextResponse.json(
-        { success: false, error: "Your account is inactive. Please contact your Administrator." },
+        { success: false, error: "Your account is inactive. Login is blocked — please contact your Administrator." },
+        { status: 403 }
+      );
+    }
+
+    if (record.role !== "Admin" && record.unit_id && Number(record.unit_is_active) === 0) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Your unit "${record.unit_name || "assigned unit"}" is currently inactive. Login is blocked — please contact your Administrator.`,
+        },
         { status: 403 }
       );
     }
@@ -110,6 +120,10 @@ export async function POST(request) {
       unit_name: record.unit_name || null,
       avatar: record.avatar || null,
       phone: record.phone || null,
+      can_access_payout: Boolean(
+        record.role === "Admin" ||
+          (record.role === "UnitHead" && Number(record.can_access_payout))
+      ),
     };
 
     const response = NextResponse.json({ success: true, user: session, roleKey });

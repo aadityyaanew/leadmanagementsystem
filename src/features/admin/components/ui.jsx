@@ -19,17 +19,17 @@ export function SectionShell({
   children,
 }) {
   return (
-    <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8">
+    <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8 py-4 sm:py-8">
       {/* Page Title */}
-      <div className="mb-6 flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">{title}</h1>
-          {description && <p className="text-sm text-slate-500 mt-1">{description}</p>}
+      <div className="mb-4 sm:mb-6 flex items-start sm:items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 truncate">{title}</h1>
+          {description && <p className="text-xs sm:text-sm text-slate-500 mt-0.5 sm:mt-1">{description}</p>}
         </div>
       </div>
 
       {/* Toolbar */}
-      <div className="flex flex-col sm:flex-row gap-3 mb-6">
+      <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-3 mb-5 sm:mb-6">
         {onSearch !== undefined && (
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
@@ -41,21 +41,26 @@ export function SectionShell({
             />
           </div>
         )}
-        {onRefresh && (
-          <button
-            onClick={onRefresh}
-            className="p-2.5 rounded-xl border border-slate-200 text-slate-500 hover:text-slate-700 hover:bg-slate-50 transition-colors"
-          >
-            <RefreshCw className="h-4 w-4" />
-          </button>
-        )}
-        {onAdd && (
-          <button
-            onClick={onAdd}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#8B1E1E] text-white text-sm font-semibold hover:bg-[#6d1414] transition-colors shadow-sm"
-          >
-            <Plus className="h-4 w-4" /> {addLabel}
-          </button>
+        {(onRefresh || onAdd) && (
+          <div className="flex items-center gap-2 shrink-0">
+            {onRefresh && (
+              <button
+                onClick={onRefresh}
+                className="p-2.5 rounded-xl border border-slate-200 text-slate-500 hover:text-slate-700 hover:bg-slate-50 transition-colors bg-white shrink-0"
+                aria-label="Refresh"
+              >
+                <RefreshCw className="h-4 w-4" />
+              </button>
+            )}
+            {onAdd && (
+              <button
+                onClick={onAdd}
+                className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#8B1E1E] text-white text-sm font-semibold hover:bg-[#6d1414] transition-colors shadow-sm whitespace-nowrap"
+              >
+                <Plus className="h-4 w-4" /> {addLabel}
+              </button>
+            )}
+          </div>
         )}
       </div>
 
@@ -183,18 +188,18 @@ export function AdminSelect({ children, className, ...props }) {
 
 export function AdminModal({ open, onClose, title, size = "md", children }) {
   if (!open) return null;
-  const widths = { sm: "max-w-md", md: "max-w-lg", lg: "max-w-2xl" };
+  const widths = { sm: "sm:max-w-md", md: "sm:max-w-lg", lg: "sm:max-w-2xl" };
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" onClick={onClose} />
-      <div className={cn("relative bg-white rounded-2xl shadow-2xl border border-slate-100 w-full max-h-[90vh] overflow-y-auto", widths[size])}>
-        <div className="flex items-center justify-between p-6 border-b border-slate-100">
-          <h2 className="text-base font-bold text-slate-900">{title}</h2>
+    <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div className="fixed inset-0 bg-slate-900/45 backdrop-blur-xs" onClick={onClose} />
+      <div className={cn("relative z-10 bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl border border-slate-100 w-full max-h-[92dvh] sm:max-h-[90vh] flex flex-col overflow-hidden", widths[size])}>
+        <div className="flex items-center justify-between px-4 py-3.5 sm:p-5 border-b border-slate-100 shrink-0">
+          <h2 className="text-sm sm:text-base font-bold text-slate-900">{title}</h2>
           <button onClick={onClose} className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors">
             <XCircle className="h-4 w-4" />
           </button>
         </div>
-        <div className="p-6">{children}</div>
+        <div className="p-4 sm:p-6 overflow-y-auto flex-1">{children}</div>
       </div>
     </div>
   );
@@ -226,11 +231,11 @@ export function ConfirmDeleteModal({ open, name, onConfirm, onCancel }) {
 
 export function ModalActions({ onCancel, onSave, saving, saveLabel = "Save" }) {
   return (
-    <div className="flex gap-3 pt-2 justify-end">
-      <button onClick={onCancel} className="px-4 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors">
+    <div className="flex gap-2.5 pt-3 border-t border-slate-100 justify-end">
+      <button onClick={onCancel} className="flex-1 sm:flex-none px-4 py-2.5 sm:py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors">
         Cancel
       </button>
-      <button onClick={onSave} disabled={saving} className="px-5 py-2 rounded-xl bg-[#8B1E1E] text-white text-sm font-semibold hover:bg-[#6d1414] transition-colors disabled:opacity-60">
+      <button onClick={onSave} disabled={saving} className="flex-1 sm:flex-none px-5 py-2.5 sm:py-2 rounded-xl bg-[#8B1E1E] text-white text-sm font-semibold hover:bg-[#6d1414] transition-colors disabled:opacity-60">
         {saving ? "Saving…" : saveLabel}
       </button>
     </div>
@@ -242,15 +247,15 @@ export function ModalActions({ onCancel, onSave, saving, saveLabel = "Save" }) {
 
 export function AdminTable({ headers, children }) {
   return (
-    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-      <table className="w-full text-sm">
+    <div className="overflow-x-auto -mx-3 sm:mx-0 rounded-none sm:rounded-xl border-y sm:border-x border-slate-200 bg-white">
+      <table className="w-full text-sm min-w-[600px]">
         <thead className="bg-slate-50 border-b border-slate-200">
           <tr>
             {headers.map((h) => (
               <th
                 key={h}
                 className={cn(
-                  "px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider",
+                  "px-3 sm:px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider whitespace-nowrap",
                   h === "Actions" ? "text-right" : "text-left"
                 )}
               >

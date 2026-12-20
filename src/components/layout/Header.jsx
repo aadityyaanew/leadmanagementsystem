@@ -12,11 +12,15 @@ import {
   TrendingUp,
   LogOut,
   ExternalLink,
+  Calculator,
+  Wallet,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { DropdownMenu, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from "@/components/ui/Dropdown";
 import { USER_ROLES } from "@/lib/constants";
+import { EmiCalculatorModal } from "@/components/common/EmiCalculatorModal";
+import { PayoutCalculatorModal } from "@/components/common/PayoutCalculatorModal";
 
 export function Header({
   currentRoleKey,
@@ -27,6 +31,8 @@ export function Header({
   totalLeadsCount,
 }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [emiOpen, setEmiOpen] = useState(false);
+  const [payoutOpen, setPayoutOpen] = useState(false);
   const currentRole = USER_ROLES[currentRoleKey] || USER_ROLES.ADMIN;
   const reportsHref = currentRoleKey === "ADMIN" ? "/admin/reports" : "/crm/reports";
 
@@ -62,6 +68,30 @@ export function Header({
 
         {/* Action Controls & Role Switcher */}
         <div className="flex items-center gap-2 sm:gap-3">
+          {/* EMI Calculator Button */}
+          <button
+            type="button"
+            onClick={() => setEmiOpen(true)}
+            title="Open EMI Calculator"
+            className="hidden md:inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:text-[#8B1E1E] hover:bg-rose-50 hover:border-rose-200 transition-colors shadow-2xs"
+          >
+            <Calculator className="h-3.5 w-3.5" />
+            <span>EMI</span>
+          </button>
+
+          {/* Payout Calculator Button (Admin Only) */}
+          {currentRoleKey === "ADMIN" && (
+            <button
+              type="button"
+              onClick={() => setPayoutOpen(true)}
+              title="Open Payout Calculator (Admin Only)"
+              className="hidden md:inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50/70 px-2.5 py-1.5 text-xs font-semibold text-[#8B1E1E] hover:bg-rose-100 transition-colors shadow-2xs"
+            >
+              <Wallet className="h-3.5 w-3.5" />
+              <span>Payout</span>
+            </button>
+          )}
+
           {/* Reports Link */}
           <Link
             href={reportsHref}
@@ -219,6 +249,17 @@ export function Header({
             <BarChart3 className="h-4 w-4 text-slate-400" />
             <span>Reports</span>
           </Link>
+          <button
+            type="button"
+            onClick={() => {
+              setMobileMenuOpen(false);
+              setEmiOpen(true);
+            }}
+            className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-700 hover:bg-rose-50 hover:text-[#8B1E1E]"
+          >
+            <Calculator className="h-4 w-4 text-slate-400" />
+            <span>EMI Calculator</span>
+          </button>
           <a
             href="https://aps.comparedegree.com"
             target="_blank"
@@ -229,6 +270,19 @@ export function Header({
             <ExternalLink className="h-4 w-4 text-slate-400" />
             <span>APS</span>
           </a>
+          {currentRoleKey === "ADMIN" && (
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                setPayoutOpen(true);
+              }}
+              className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-[#8B1E1E] bg-rose-50/70 hover:bg-rose-100"
+            >
+              <Wallet className="h-4 w-4 text-[#8B1E1E]" />
+              <span>Payout Calculator</span>
+            </button>
+          )}
           {currentRoleKey === "ADMIN" && (
             <Link
               href="/admin/dashboard"
@@ -253,6 +307,11 @@ export function Header({
             </button>
           </div>
         </div>
+      )}
+
+      <EmiCalculatorModal open={emiOpen} onClose={() => setEmiOpen(false)} />
+      {currentRoleKey === "ADMIN" && (
+        <PayoutCalculatorModal open={payoutOpen} onClose={() => setPayoutOpen(false)} />
       )}
     </header>
   );

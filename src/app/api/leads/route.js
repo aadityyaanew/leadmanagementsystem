@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
-import { getDbPool, initDatabase } from "@/lib/db";
+import { getDbPool, initDatabase, reconcileRecordsWithAdmin } from "@/lib/db";
 import { SESSION_COOKIE, parseSessionCookie } from "@/lib/auth";
 import {
   distributeSingleLead,
@@ -12,6 +12,7 @@ import {
   fireAndForgetLeadEmail,
   fireAndForgetBatchEmails,
 } from "@/lib/mailer";
+import { triggerUncalledLeadRemindersBackground } from "@/lib/leadReminders";
 
 export const dynamic = "force-dynamic";
 
@@ -74,7 +75,9 @@ export async function GET(request) {
   try {
     await initDatabase();
     const db = getDbPool();
+    await reconcileRecordsWithAdmin(db);
     await autoDistributePendingLeads(db);
+    triggerUncalledLeadRemindersBackground(db, { minutesThreshold: 15 });
     const session = await getSessionFromRequest(request);
 
     if (!session) {
@@ -157,7 +160,9 @@ export async function POST(request) {
   try {
     await initDatabase();
     const db = getDbPool();
+    await reconcileRecordsWithAdmin(db);
     await autoDistributePendingLeads(db);
+    triggerUncalledLeadRemindersBackground(db, { minutesThreshold: 15 });
     const session = await getSessionFromRequest(request);
     const body = await request.json();
     const actor = session?.name || "System";
@@ -313,7 +318,9 @@ export async function PUT(request) {
   try {
     await initDatabase();
     const db = getDbPool();
+    await reconcileRecordsWithAdmin(db);
     await autoDistributePendingLeads(db);
+    triggerUncalledLeadRemindersBackground(db, { minutesThreshold: 15 });
     const session = await getSessionFromRequest(request);
     const body = await request.json();
 
@@ -647,7 +654,9 @@ export async function DELETE(request) {
   try {
     await initDatabase();
     const db = getDbPool();
+    await reconcileRecordsWithAdmin(db);
     await autoDistributePendingLeads(db);
+    triggerUncalledLeadRemindersBackground(db, { minutesThreshold: 15 });
     const session = await getSessionFromRequest(request);
 
     if (!session) {

@@ -17,6 +17,9 @@ import {
   ChevronDown,
   Eye,
   EyeOff,
+  Trash2,
+  Power,
+  AlertTriangle,
 } from "lucide-react";
 import { getRoleLabel, getRoleBadgeClass } from "@/lib/auth";
 
@@ -89,7 +92,7 @@ function useToast() {
 
 // ─── Counsellor Stats Card ────────────────────────────────────────────────────
 
-function CounsellorCard({ counsellor, onEdit, canEdit, stats }) {
+function CounsellorCard({ counsellor, onEdit, onToggleActive, onDelete, canEdit, canDelete, stats }) {
   const s = stats || {};
   return (
     <div className="bg-white rounded-2xl border border-slate-200 p-5 hover:shadow-md transition-all">
@@ -169,14 +172,35 @@ function CounsellorCard({ counsellor, onEdit, canEdit, stats }) {
 
       {/* Actions */}
       {canEdit && (
-        <div className="pt-3 border-t border-slate-100">
+        <div className="pt-3 border-t border-slate-100 flex items-center gap-2">
           <button
             onClick={() => onEdit(counsellor)}
-            className="w-full flex items-center gap-2 justify-center py-2 rounded-xl text-xs font-medium border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors"
+            className="flex-1 flex items-center gap-1.5 justify-center py-2 rounded-xl text-xs font-medium border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors"
           >
             <Pencil className="h-3.5 w-3.5" />
-            Edit Counsellor
+            Edit
           </button>
+          <button
+            onClick={() => onToggleActive(counsellor)}
+            className={`flex-1 flex items-center gap-1.5 justify-center py-2 rounded-xl text-xs font-medium border transition-colors ${
+              counsellor.is_active
+                ? "border-amber-200 text-amber-700 bg-amber-50/60 hover:bg-amber-100"
+                : "border-emerald-200 text-emerald-700 bg-emerald-50/60 hover:bg-emerald-100"
+            }`}
+          >
+            <Power className="h-3.5 w-3.5" />
+            {counsellor.is_active ? "Deactivate" : "Activate"}
+          </button>
+          {canDelete && (
+            <button
+              onClick={() => onDelete(counsellor)}
+              className="p-2 rounded-xl border border-red-200 text-red-600 bg-red-50/60 hover:bg-red-100 transition-colors"
+              title="Delete counsellor & reassign leads"
+              aria-label={`Delete ${counsellor.name}`}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
       )}
     </div>
@@ -542,6 +566,9 @@ export default function CounsellorManagementPage() {
   const [search, setSearch] = useState("");
   const [unitFilter, setUnitFilter] = useState("ALL");
   const [editTarget, setEditTarget] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [reassignTo, setReassignTo] = useState("unit_head");
+  const [deleting, setDeleting] = useState(false);
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const { toasts, add: toast } = useToast();
@@ -642,9 +669,61 @@ export default function CounsellorManagementPage() {
     }
   };
 
-  // Determine permission to edit or add based on session role
+  // Determine permission to edit, deactivate, add, or delete based on session role
   const canEdit = session?.role === "Admin" || session?.role === "UnitHead";
   const canAdd = session?.role === "Admin" || session?.role === "UnitHead";
+  const canDelete = session?.role === "Admin";
+
+  const handleToggleActive = async (c) => {
+    try {
+      const nextActive = c.is_active ? 0 : 1;
+      const res = await fetch("/api/admin/users", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: c.id, is_active: nextActive }),
+      });
+      const data = await res.json();
+      if (!data.success) throw new Error(data.error);
+      toast(`${c.name} ${nextActive ? "activated" : "deactivated"}`);
+      fetchData();
+    } catch (e) {
+      toast(e.message || "Failed to update status", "error");
+    }
+  };
+
+  const openDeleteModal = (c) => {
+    setDeleteTarget(c);
+    setReassignTo("unit_head");
+  };
+
+  const handleDeleteConfirm = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      const params = new URLSearchParams({
+        id: String(deleteTarget.id),
+        reassignTo,
+      });
+      const res = await fetch(`/api/admin/users?${params.toString()}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!data.success) throw new Error(data.error || "Failed to delete counsellor");
+      const msg =
+        data.leadsCount > 0
+          ? data.reassignedTo
+            ? `${deleteTarget.name} deleted. ${data.leadsCount} lead(s) reassigned to ${data.reassignedTo}.`
+            : `${deleteTarget.name} deleted. ${data.leadsCount} lead(s) left Unassigned.`
+          : `${deleteTarget.name} deleted.`;
+      toast(msg);
+      setDeleteTarget(null);
+      fetchData();
+    } catch (e) {
+      toast(e.message || "Failed to delete counsellor", "error");
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   // Identify unit head's assigned unit object
   const unitHeadUnit = units.find((u) => String(u.id) === String(session?.unit_id)) || (session?.unit_id ? { id: session.unit_id, name: `Unit ${session.unit_id}` } : null);
@@ -670,22 +749,22 @@ export default function CounsellorManagementPage() {
   });
 
   return (
-    <div className="p-6 max-w-7xl mx-auto">
+    <div className="p-4 sm:p-6 max-w-7xl mx-auto">
       {/* Header */}
-      <div className="flex items-start justify-between gap-4 mb-6">
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 sm:gap-4 mb-5 sm:mb-6">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Counsellors</h1>
-          <p className="text-sm text-slate-500 mt-1">
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900">Counsellors</h1>
+          <p className="text-xs sm:text-sm text-slate-500 mt-1">
             {session?.role === "UnitHead"
               ? `Counsellors under your unit${unitHeadUnit?.name ? ` (${unitHeadUnit.name})` : ""}`
               : "All counsellors in the system"}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           {canAdd && (
             <button
               onClick={() => setCreateModalOpen(true)}
-              className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[#8B1E1E] text-white text-sm font-semibold hover:bg-[#6d1414] transition-colors shadow-sm"
+              className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#8B1E1E] text-white text-sm font-semibold hover:bg-[#6d1414] transition-colors shadow-sm whitespace-nowrap"
             >
               <Plus className="h-4 w-4" />
               Add Counsellor
@@ -693,10 +772,10 @@ export default function CounsellorManagementPage() {
           )}
           <button
             onClick={fetchData}
-            className="flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50 transition-colors"
+            className="flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50 transition-colors bg-white shrink-0"
           >
             <RefreshCw className="h-3.5 w-3.5" />
-            Refresh
+            <span className="hidden sm:inline">Refresh</span>
           </button>
         </div>
       </div>
@@ -728,7 +807,7 @@ export default function CounsellorManagementPage() {
       </div>
 
       {/* Stats summary */}
-      <div className="flex items-center gap-4 mb-6 text-sm text-slate-600">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-5 sm:mb-6 text-xs sm:text-sm text-slate-600">
         <span className="flex items-center gap-1.5">
           <Users className="h-4 w-4 text-slate-400" />
           <strong className="text-slate-900">{filtered.length}</strong> counsellors
@@ -767,7 +846,10 @@ export default function CounsellorManagementPage() {
               key={c.id}
               counsellor={c}
               onEdit={setEditTarget}
+              onToggleActive={handleToggleActive}
+              onDelete={openDeleteModal}
               canEdit={canEdit}
+              canDelete={canDelete}
               stats={counsellorStats[c.name] || counsellorStats[c.id]}
             />
           ))}
@@ -794,6 +876,119 @@ export default function CounsellorManagementPage() {
         onCreate={handleCreate}
         saving={saving}
       />
+
+      {/* Delete & Reassign Leads Modal (Super Admin Only) */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
+            onClick={() => !deleting && setDeleteTarget(null)}
+          />
+          <div className="relative bg-white rounded-2xl shadow-2xl border border-slate-100 w-full max-w-md overflow-hidden">
+            <div className="flex items-center justify-between p-5 border-b border-slate-100">
+              <h2 className="text-base font-bold text-slate-900">Delete Counsellor & Reassign Leads</h2>
+              <button
+                onClick={() => !deleting && setDeleteTarget(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+              >
+                <XCircle className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-4">
+              <div className="flex items-start gap-3 p-3.5 rounded-xl bg-red-50 border border-red-200/80 text-red-800 text-xs">
+                <AlertTriangle className="h-5 w-5 text-red-600 shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-semibold text-red-900">Delete &ldquo;{deleteTarget.name}&rdquo;?</p>
+                  <p className="mt-0.5 leading-relaxed">
+                    Choose where all leads assigned to this counsellor should be reassigned.
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-2 text-xs">
+                <label className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer ${reassignTo === "round_robin" ? "border-[#8B1E1E] bg-rose-50/50" : "border-slate-200"}`}>
+                  <input
+                    type="radio"
+                    name="crmReassignTo"
+                    checked={reassignTo === "round_robin"}
+                    onChange={() => setReassignTo("round_robin")}
+                    className="mt-0.5"
+                  />
+                  <div>
+                    <span className="font-semibold text-slate-900 block">
+                      Distribute in Round Robin ({units.find((u) => String(u.id) === String(deleteTarget.unit_id))?.name || "Unit"})
+                    </span>
+                    <span className="text-slate-500">Split leads evenly among active counsellors in this unit (or Unit Owner if none are left).</span>
+                  </div>
+                </label>
+
+                <label className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer ${reassignTo === "unit_head" ? "border-[#8B1E1E] bg-rose-50/50" : "border-slate-200"}`}>
+                  <input
+                    type="radio"
+                    name="crmReassignTo"
+                    checked={reassignTo === "unit_head"}
+                    onChange={() => setReassignTo("unit_head")}
+                    className="mt-0.5"
+                  />
+                  <div>
+                    <span className="font-semibold text-slate-900 block">
+                      Unit Owner ({units.find((u) => String(u.id) === String(deleteTarget.unit_id))?.head_name || "Unit Head"})
+                    </span>
+                    <span className="text-slate-500">Transfer all leads to this counsellor&apos;s unit owner.</span>
+                  </div>
+                </label>
+
+                <label className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer ${reassignTo === "admin" ? "border-[#8B1E1E] bg-rose-50/50" : "border-slate-200"}`}>
+                  <input
+                    type="radio"
+                    name="crmReassignTo"
+                    checked={reassignTo === "admin"}
+                    onChange={() => setReassignTo("admin")}
+                    className="mt-0.5"
+                  />
+                  <div>
+                    <span className="font-semibold text-slate-900 block">Super Admin</span>
+                    <span className="text-slate-500">Transfer all leads to the Super Admin account.</span>
+                  </div>
+                </label>
+
+                <label className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer ${reassignTo === "unassigned" ? "border-[#8B1E1E] bg-rose-50/50" : "border-slate-200"}`}>
+                  <input
+                    type="radio"
+                    name="crmReassignTo"
+                    checked={reassignTo === "unassigned"}
+                    onChange={() => setReassignTo("unassigned")}
+                    className="mt-0.5"
+                  />
+                  <div>
+                    <span className="font-semibold text-slate-900 block">Leave Unassigned</span>
+                    <span className="text-slate-500">Leave leads unassigned for later distribution.</span>
+                  </div>
+                </label>
+              </div>
+
+              <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={() => setDeleteTarget(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={handleDeleteConfirm}
+                  className="px-5 py-2 rounded-xl bg-red-600 text-white text-sm font-semibold hover:bg-red-700 disabled:opacity-60"
+                >
+                  {deleting ? "Deleting…" : "Delete Counsellor"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       <Toast toasts={toasts} />
     </div>
