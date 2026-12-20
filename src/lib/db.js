@@ -210,6 +210,21 @@ export async function initDatabase() {
   `);
 
   await db.query(`
+    CREATE TABLE IF NOT EXISTS login_otps (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      user_id INT NOT NULL,
+      token VARCHAR(128) NOT NULL UNIQUE,
+      otp_hash VARCHAR(255) NOT NULL,
+      attempts INT DEFAULT 0,
+      expires_at DATETIME NOT NULL,
+      used_at DATETIME DEFAULT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_otp_token (token),
+      INDEX idx_otp_user (user_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  `);
+
+  await db.query(`
     CREATE TABLE IF NOT EXISTS meta_webhooks (
       id INT AUTO_INCREMENT PRIMARY KEY,
       name VARCHAR(255) NOT NULL,

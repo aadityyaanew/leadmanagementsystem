@@ -1,0 +1,136 @@
+import crypto from "crypto";
+import bcrypt from "bcryptjs";
+import { NextResponse } from "next/server";
+import { getDbPool, initDatabase } from "@/lib/db";
+import { maskEmail, sendOtpEmail } from "@/lib/mailer";
+
+const OTP_EXPIRY_MINUTES = 10;
+const REQUEST_COOLDOWN_SECONDS = 30;
+
+export async function POST(request) {
+  try {
+    await initDatabase().catch((err) =>
+      console.warn("Init DB warning during request-otp:", err.message)
+    );
+    const db = getDbPool();
+    const body = await request.json();
+    const cleanIdentifier = String(body?.identifier || "").trim();
+
+    if (!cleanIdentifier) {
+      return NextResponse.json(
+        { success: false, error: "Please enter your Email or Employee ID." },
+        { status: 400 }
+      );
+    }
+
+    const [rows] = await db.query(
+      `SELECT u.*, un.name AS unit_name
+       FROM users u
+       LEFT JOIN units un ON u.unit_id = un.id
+       WHERE (LOWER(u.employee_id) = LOWER(?) OR LOWER(u.email) = LOWER(?))
+         AND u.is_active = 1
+       LIMIT 1`,
+      [cleanIdentifier, cleanIdentifier]
+    );
+
+    if (rows.length === 0) {
+      return NextResponse.json(
+        { success: false, error: "No active account found for that Email or Employee ID." },
+        { status: 404 }
+      );
+    }
+
+    const user = rows[0];
+
+    if (!user.email || !String(user.email).includes("@")) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "No valid email address is registered for this account. Please contact your Administrator to add your email for OTP login.",
+        },
+        { status: 400 }
+      );
+    }
+
+    // Ensure login_otps table exists even if initDatabase hit a transient warning
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS login_otps (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NOT NULL,
+        token VARCHAR(128) NOT NULL UNIQUE,
+        otp_hash VARCHAR(255) NOT NULL,
+        attempts INT DEFAULT 0,
+        expires_at DATETIME NOT NULL,
+        used_at DATETIME DEFAULT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_otp_token (token),
+        INDEX idx_otp_user (user_id)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
+    // Basic cooldown to prevent email flooding
+    const [recent] = await db.query(
+      `SELECT created_at FROM login_otps
+       WHERE user_id = ? AND used_at IS NULL
+       ORDER BY created_at DESC LIMIT 1`,
+      [user.id]
+    );
+    if (recent.length > 0) {
+      const elapsedSeconds = (Date.now() - new Date(recent[0].created_at).getTime()) / 1000;
+      if (elapsedSeconds < REQUEST_COOLDOWN_SECONDS) {
+        const wait = Math.ceil(REQUEST_COOLDOWN_SECONDS - elapsedSeconds);
+        return NextResponse.json(
+          { success: false, error: `Please wait ${wait}s before requesting another OTP.` },
+          { status: 429 }
+        );
+      }
+    }
+
+    // Invalidate previous unused OTPs
+    await db.query(
+      "UPDATE login_otps SET used_at = NOW() WHERE user_id = ? AND used_at IS NULL",
+      [user.id]
+    );
+
+    const otp = String(crypto.randomInt(100000, 1000000));
+    const otpHash = await bcrypt.hash(otp, 10);
+    const tempToken = crypto.randomBytes(32).toString("hex");
+    const expiresAt = new Date(Date.now() + OTP_EXPIRY_MINUTES * 60 * 1000);
+
+    await db.query(
+      `INSERT INTO login_otps (user_id, token, otp_hash, attempts, expires_at)
+       VALUES (?, ?, ?, 0, ?)`,
+      [user.id, tempToken, otpHash, expiresAt]
+    );
+
+    try {
+      await sendOtpEmail({
+        to: user.email,
+        name: user.name,
+        otp,
+        expiresMinutes: OTP_EXPIRY_MINUTES,
+      });
+    } catch (mailError) {
+      console.error("Failed to send passwordless OTP email:", mailError);
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Could not send OTP email. Please verify SMTP settings or try again shortly.",
+        },
+        { status: 500 }
+      );
+    }
+
+    return NextResponse.json({
+      success: true,
+      otpRequired: true,
+      tempToken,
+      maskedEmail: maskEmail(user.email),
+      expiresInMinutes: OTP_EXPIRY_MINUTES,
+    });
+  } catch (error) {
+    console.error("POST /api/auth/request-otp error:", error);
+    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+  }
+}

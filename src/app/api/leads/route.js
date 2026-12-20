@@ -8,6 +8,10 @@ import {
   distributeUnassignedLeads,
   autoDistributePendingLeads,
 } from "@/lib/leadDistribution";
+import {
+  fireAndForgetLeadEmail,
+  fireAndForgetBatchEmails,
+} from "@/lib/mailer";
 
 export const dynamic = "force-dynamic";
 
@@ -421,10 +425,11 @@ export async function PUT(request) {
       const unitId = uRows[0]?.unit_id || null;
 
       const [bulkAssignRows] = await db.query(
-        `SELECT id, counsellor, timeline FROM leads WHERE id IN (?)`,
+        `SELECT id, name, mobile, email, course, college, source, center, status, counsellor, timeline FROM leads WHERE id IN (?)`,
         [leadIds]
       );
       const nowIso = new Date().toISOString();
+      const transferredLeads = [];
       for (const row of bulkAssignRows) {
         let timeline = [];
         try {
@@ -451,6 +456,22 @@ export async function PUT(request) {
            WHERE id = ?`,
           [counsellor, counsellorId, unitId, JSON.stringify(timeline), row.id]
         );
+        if (row.counsellor !== counsellor) {
+          transferredLeads.push({
+            ...row,
+            counsellor,
+            counsellor_id: counsellorId,
+            unit_id: unitId,
+          });
+        }
+      }
+
+      if (transferredLeads.length > 0) {
+        fireAndForgetBatchEmails(db, {
+          groupedLeads: { [counsellor]: transferredLeads },
+          eventType: "transferred_batch",
+          actor: actorLabel,
+        });
       }
       return NextResponse.json({ success: true });
     }
@@ -463,7 +484,7 @@ export async function PUT(request) {
 
     // Verify existing lead ownership
     const [existingRows] = await db.query(
-      "SELECT id, name, mobile, email, source, counsellor, center, unit_id FROM leads WHERE id = ? LIMIT 1",
+      "SELECT id, name, mobile, email, course, college, source, status, counsellor, center, unit_id FROM leads WHERE id = ? LIMIT 1",
       [id]
     );
     if (existingRows.length === 0) {
@@ -522,6 +543,25 @@ export async function PUT(request) {
         `UPDATE leads SET ${updates.join(", ")} WHERE id = ?`,
         values
       );
+
+      if (
+        updatedFields.counsellor &&
+        updatedFields.counsellor !== "Unassigned" &&
+        updatedFields.counsellor !== existingLead.counsellor
+      ) {
+        fireAndForgetLeadEmail(db, {
+          counsellorId: updatedFields.counsellor_id || null,
+          counsellorName: updatedFields.counsellor,
+          unitId: updatedFields.unit_id || existingLead.unit_id || null,
+          eventType: "transferred",
+          lead: {
+            ...existingLead,
+            ...updatedFields,
+            id,
+          },
+          actor: actorLabel,
+        });
+      }
     }
 
     // D. Call Activity Logging (Requirement 6)

@@ -1,6 +1,11 @@
+import crypto from "crypto";
+import bcrypt from "bcryptjs";
 import { NextResponse } from "next/server";
 import { getDbPool, initDatabase } from "@/lib/db";
-import { SESSION_COOKIE, serializeSessionCookie } from "@/lib/auth";
+import { SESSION_COOKIE } from "@/lib/auth";
+import { maskEmail, sendOtpEmail } from "@/lib/mailer";
+
+const OTP_EXPIRY_MINUTES = 10;
 
 export async function POST(request) {
   try {
@@ -8,7 +13,7 @@ export async function POST(request) {
     await initDatabase().catch((err) => console.warn("Init DB warning during login:", err.message));
     const db = getDbPool();
     const body = await request.json();
-    const { identifier, password, isAdmin } = body;
+    const { identifier, password } = body;
 
     const cleanIdentifier = String(identifier || "").trim();
     const cleanPassword = String(password || "").trim();
@@ -43,41 +48,75 @@ export async function POST(request) {
 
     const user = rows[0];
 
-    // Map DB role to USER_ROLES key (legacy compat for useLeads hook)
-    let roleKey = "";
-    switch (user.role) {
-      case "Admin": roleKey = "ADMIN"; break;
-      case "UnitHead": roleKey = "UNIT_HEAD"; break;
-      case "Counsellor": roleKey = "COUNSELLOR"; break;
-      default: roleKey = "COUNSELLOR";
+    if (!user.email || !String(user.email).includes("@")) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "No valid email address is registered for this account. Please contact your Administrator to add your email for OTP login.",
+        },
+        { status: 400 }
+      );
     }
 
-    // Build safe session object (no password)
-    const session = {
-      id: user.id,
-      name: user.name,
-      email: user.email || null,
-      employee_id: user.employee_id || null,
-      role: user.role,
-      roleKey,
-      unit_id: user.unit_id || null,
-      unit_name: user.unit_name || null,
-      avatar: user.avatar || null,
-      phone: user.phone || null,
-    };
+    // Ensure login_otps table exists even if initDatabase hit a transient warning
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS login_otps (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NOT NULL,
+        token VARCHAR(128) NOT NULL UNIQUE,
+        otp_hash VARCHAR(255) NOT NULL,
+        attempts INT DEFAULT 0,
+        expires_at DATETIME NOT NULL,
+        used_at DATETIME DEFAULT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_otp_token (token),
+        INDEX idx_otp_user (user_id)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
 
-    const response = NextResponse.json({ success: true, user: session, roleKey });
+    // Invalidate any previous unused OTPs for this user
+    await db.query(
+      "UPDATE login_otps SET used_at = NOW() WHERE user_id = ? AND used_at IS NULL",
+      [user.id]
+    );
 
-    // Set a server-readable cookie for middleware + server components
-    response.cookies.set(SESSION_COOKIE, serializeSessionCookie(session), {
-      httpOnly: false, // Intentionally readable from JS so client can sync state
-      sameSite: "lax",
-      path: "/",
-      maxAge: 60 * 60 * 24 * 7, // 7 days
-      secure: process.env.NODE_ENV === "production",
+    const otp = String(crypto.randomInt(100000, 1000000));
+    const otpHash = await bcrypt.hash(otp, 10);
+    const tempToken = crypto.randomBytes(32).toString("hex");
+    const expiresAt = new Date(Date.now() + OTP_EXPIRY_MINUTES * 60 * 1000);
+
+    await db.query(
+      `INSERT INTO login_otps (user_id, token, otp_hash, attempts, expires_at)
+       VALUES (?, ?, ?, 0, ?)`,
+      [user.id, tempToken, otpHash, expiresAt]
+    );
+
+    try {
+      await sendOtpEmail({
+        to: user.email,
+        name: user.name,
+        otp,
+        expiresMinutes: OTP_EXPIRY_MINUTES,
+      });
+    } catch (mailError) {
+      console.error("Failed to send login OTP email:", mailError);
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Could not send OTP email. Please verify SMTP settings or try again shortly.",
+        },
+        { status: 500 }
+      );
+    }
+
+    return NextResponse.json({
+      success: true,
+      otpRequired: true,
+      tempToken,
+      maskedEmail: maskEmail(user.email),
+      expiresInMinutes: OTP_EXPIRY_MINUTES,
     });
-
-    return response;
   } catch (error) {
     console.error("POST /api/auth/login error:", error);
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });

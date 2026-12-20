@@ -15,6 +15,7 @@
 
 import { getDbPool } from "./db.js";
 import { getSourceIntegrationLabel } from "./constants.js";
+import { fireAndForgetLeadEmail, fireAndForgetBatchEmails } from "./mailer.js";
 
 /**
  * Normalizes a phone number to last 10 digits for matching.
@@ -110,7 +111,7 @@ export async function checkLeadDuplicate(db, mobile, email, excludeLeadId = null
   }
 
   const [rows] = await db.query(
-    `SELECT id, name, mobile, email, counsellor, center, status, leadType, duplicateCount 
+    `SELECT id, name, mobile, email, college, course, source, counsellor, counsellor_id, center, unit_id, status, leadType, duplicateCount 
      FROM leads WHERE ${whereSql} LIMIT 5`,
     params
   );
@@ -331,6 +332,24 @@ export async function distributeSingleLead({
       defaultSource: "Direct Entry",
     });
 
+    const rawSource = String(leadData?.source || "").trim().toLowerCase();
+    if (rawSource !== "lead cms") {
+      fireAndForgetLeadEmail(db, {
+        counsellorId: updatedPrimary.counsellor_id || null,
+        counsellorName: updatedPrimary.counsellor || null,
+        unitId: updatedPrimary.unit_id || null,
+        eventType: "recaptured",
+        lead: {
+          ...updatedPrimary,
+          source: getSourceIntegrationLabel(leadData?.source || updatedPrimary.source || "Direct Entry"),
+          course: leadData?.course || updatedPrimary.course,
+          college: leadData?.college || updatedPrimary.college,
+        },
+        actor,
+        extraNote: `Repeat inquiry matched by ${dupCheck.matchType}. Stage set to 'New Lead'.`,
+      });
+    }
+
     return {
       success: true,
       isDuplicate: true,
@@ -441,6 +460,22 @@ export async function distributeSingleLead({
       newLead.counsellor_id || null,
     ]
   );
+
+  const isSourceLead =
+    String(actor || "").toLowerCase().includes("webhook") ||
+    (leadData?.source && String(leadData.source).trim().toLowerCase() !== "lead cms");
+
+  fireAndForgetLeadEmail(db, {
+    counsellorId: newLead.counsellor_id || null,
+    counsellorName: newLead.counsellor || null,
+    unitId: newLead.unit_id || null,
+    eventType: isSourceLead ? "source" : "new",
+    lead: {
+      ...newLead,
+      source: sourceLabel,
+    },
+    actor,
+  });
 
   return {
     success: true,
@@ -685,6 +720,23 @@ export async function distributeBulkLeads({
     );
   }
 
+  // Send one grouped email per receiving counsellor for newly assigned leads
+  const assignedGroups = {};
+  for (const l of processedLeads) {
+    if (l.counsellor && l.duplicateCount === 0) {
+      if (!assignedGroups[l.counsellor]) assignedGroups[l.counsellor] = [];
+      assignedGroups[l.counsellor].push(l);
+    }
+  }
+  if (Object.keys(assignedGroups).length > 0) {
+    fireAndForgetBatchEmails(db, {
+      groupedLeads: assignedGroups,
+      eventType: "assigned_batch",
+      actor,
+      unitName: unit?.name || "",
+    });
+  }
+
   return {
     success: true,
     unit: { id: unit.id, name: unit.name, round_robin_enabled: rrEnabled },
@@ -780,6 +832,7 @@ export async function distributeUnassignedLeads({
   }
 
   const assignmentsByCounsellor = {};
+  const assignedLeadGroups = {};
   let lastAssignedId = unit.last_assigned_counsellor_id;
   const now = new Date().toISOString();
 
@@ -791,6 +844,14 @@ export async function distributeUnassignedLeads({
     currentRotationIndex = (currentRotationIndex + 1) % eligibleCounsellors.length;
 
     assignmentsByCounsellor[counsellor.name] = (assignmentsByCounsellor[counsellor.name] || 0) + 1;
+    if (!assignedLeadGroups[counsellor.name]) assignedLeadGroups[counsellor.name] = [];
+    assignedLeadGroups[counsellor.name].push({
+      ...lead,
+      counsellor: counsellor.name,
+      counsellor_id: counsellor.id,
+      unit_id: unit.id,
+      center: lead.center || unit.name,
+    });
 
     // Parse existing timeline
     let timeline = [];
@@ -831,6 +892,15 @@ export async function distributeUnassignedLeads({
       "UPDATE units SET last_assigned_counsellor_id = ? WHERE id = ?",
       [lastAssignedId, unit.id]
     );
+  }
+
+  if (Object.keys(assignedLeadGroups).length > 0) {
+    fireAndForgetBatchEmails(db, {
+      groupedLeads: assignedLeadGroups,
+      eventType: "assigned_batch",
+      actor,
+      unitName: unit.name,
+    });
   }
 
   return {
