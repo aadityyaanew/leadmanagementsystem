@@ -22,7 +22,6 @@ import {
   COURSES,
   CENTERS,
   COUNSELLORS,
-  LEAD_SOURCES,
   LEAD_STATUSES,
 } from "@/lib/constants";
 import { formatDate } from "@/lib/utils";
@@ -51,7 +50,7 @@ export function AddEditLeadDialog({
     rawUnits: [],
     counsellors: [],
     rawCounsellors: [],
-    sources: LEAD_SOURCES,
+    sources: [],
   });
 
   const [formData, setFormData] = useState({
@@ -63,7 +62,7 @@ export function AddEditLeadDialog({
     center: "",
     counsellor: "",
     status: "New Lead",
-    source: LEAD_SOURCES[0],
+    source: "Lead CMS",
     city: "New Delhi",
   });
 
@@ -87,10 +86,7 @@ export function AddEditLeadDialog({
             rawUnits: data.rawUnits || [],
             counsellors: data.counsellors || [],
             rawCounsellors: data.rawCounsellors || [],
-            sources: (() => {
-              const base = data.sources && data.sources.length > 0 ? data.sources : LEAD_SOURCES;
-              return base.includes("Lead CMS") ? base : ["Lead CMS", ...base];
-            })(),
+            sources: Array.isArray(data.sources) ? data.sources : [],
           });
         }
       })

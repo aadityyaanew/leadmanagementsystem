@@ -9,7 +9,6 @@ import {
   ConfirmDeleteModal, StatusBadge,
 } from "@/features/admin/components/ui";
 import { useToast } from "@/components/ui/Toast";
-import { LEAD_SOURCES } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 
 const EMPTY_FORM = { name: "", location: "", head_user_id: "", round_robin_enabled: 1, allowed_sources: [] };
@@ -18,7 +17,7 @@ export default function AdminUnitsPage() {
   const { addToast } = useToast();
   const [search, setSearch] = useState("");
   const [users, setUsers] = useState([]);
-  const [sources, setSources] = useState(LEAD_SOURCES);
+  const [sources, setSources] = useState([]);
 
   const {
     items: units, loading, modalOpen, setModalOpen, editItem,
@@ -32,9 +31,11 @@ export default function AdminUnitsPage() {
       if (isMounted && d.success) setUsers(d.users);
     }).catch(() => {});
     fetch("/api/admin/sources").then(r => r.json()).then(d => {
-      if (isMounted && d.success && Array.isArray(d.sources) && d.sources.length > 0) {
-        const names = d.sources.filter(s => s.is_active !== 0).map(s => s.name);
-        setSources(Array.from(new Set([...names, ...LEAD_SOURCES])));
+      if (isMounted && d.success && Array.isArray(d.sources)) {
+        const names = d.sources
+          .filter((s) => Number(s.is_active) === 1)
+          .map((s) => s.name);
+        setSources(names);
       }
     }).catch(() => {});
     return () => { isMounted = false; };
