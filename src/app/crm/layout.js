@@ -144,7 +144,7 @@ export default function CRMLayout({ children }) {
 
       {/* Sidebar */}
       <aside
-        className={`fixed top-0 left-0 h-screen z-50 w-64 flex-shrink-0 bg-white border-r border-slate-200/80 flex flex-col shadow-xl transition-transform duration-300 ${
+        className={`fixed top-0 left-0 h-screen z-50 lg:z-30 w-64 flex-shrink-0 bg-white border-r border-slate-200/80 flex flex-col shadow-xl transition-transform duration-300 ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
         } ${
           !desktopSidebarClosed ? "lg:sticky lg:translate-x-0 lg:shadow-none" : "lg:fixed lg:-translate-x-full"
@@ -155,7 +155,7 @@ export default function CRMLayout({ children }) {
           <img
             src="/logo.jpeg"
             alt="CMS Logo"
-            className="h-9 w-auto object-contain mix-blend-multiply flex-shrink-0"
+            className="h-14 w-auto object-contain mix-blend-multiply flex-shrink-0"
           />
           <div className="min-w-0">
             <div className="text-xs font-bold uppercase tracking-wider text-[#8B1E1E]">
@@ -284,7 +284,7 @@ export default function CRMLayout({ children }) {
           <img
             src="/logo.jpeg"
             alt="CMS Logo"
-            className="h-8 w-auto object-contain mix-blend-multiply"
+            className="h-14 w-auto object-contain mix-blend-multiply"
           />
           <div className="w-9" /> {/* Spacer */}
         </div>

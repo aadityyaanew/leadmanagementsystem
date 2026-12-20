@@ -307,8 +307,8 @@ export function CRMPage({ embedded = false }) {
   );
 
   const handleQuickStatusChange = useCallback(
-    (leadId, newStatus) => {
-      updateLeadStatus(leadId, newStatus);
+    (leadId, newStatus, statusNote = "") => {
+      updateLeadStatus(leadId, newStatus, statusNote);
       if (newStatus === "Admission Approved" || newStatus === "Admitted") {
         fireAdmissionConfetti();
         addToast({
@@ -829,7 +829,7 @@ export function CRMPage({ embedded = false }) {
       />
 
       {/* Main Content Area */}
-      <main className="flex-1 mx-auto max-w-7xl w-full px-4 sm:px-6 lg:px-8 py-6">
+      <main className="flex-1 w-full px-3 sm:px-5 lg:px-6 py-4">
         {/* Role Scoping Banner (for Counsellor view) */}
 
         {/* Top Summary Metrics Cards */}

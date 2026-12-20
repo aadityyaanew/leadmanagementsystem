@@ -224,6 +224,47 @@ export async function initDatabase() {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
   `);
 
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS lead_statuses (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      name VARCHAR(100) NOT NULL UNIQUE,
+      description VARCHAR(255) DEFAULT '',
+      color_key VARCHAR(32) DEFAULT 'blue',
+      admin_only TINYINT(1) DEFAULT 0,
+      sort_order INT DEFAULT 0,
+      is_active TINYINT(1) DEFAULT 1,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  `);
+
+  try {
+    const [existingStatuses] = await db.query("SELECT COUNT(*) as count FROM lead_statuses");
+    if (existingStatuses[0]?.count === 0) {
+      const defaults = [
+        ["New Lead", "Initial lead inquiry received", "blue", 0, 1],
+        ["Hot", "High intent to join", "rose", 0, 2],
+        ["Warm", "Moderate interest", "amber", 0, 3],
+        ["Cold", "Low interest", "slate", 0, 4],
+        ["Attempting to call", "Trying to reach the lead", "yellow", 0, 5],
+        ["Follow up for Next Batch", "Interested for future batch", "indigo", 0, 6],
+        ["Registration Paid", "Registration / application fee paid", "purple", 0, 7],
+        ["Fees Collected", "Full course / academic fees collected", "teal", 0, 8],
+        ["Admission Approved", "Admission confirmed & approved", "emerald", 1, 9],
+        ["Dropped Not Interested", "Lead dropped or not interested", "gray", 0, 10],
+        ["Closed Lost", "Lead lost to competition or other reasons", "red", 0, 11],
+      ];
+      for (const row of defaults) {
+        await db.query(
+          "INSERT IGNORE INTO lead_statuses (name, description, color_key, admin_only, sort_order) VALUES (?, ?, ?, ?, ?)",
+          row
+        );
+      }
+    }
+  } catch (seedErr) {
+    console.warn("Notice: could not seed default lead_statuses:", seedErr.message);
+  }
+
       isInitialized = true;
       return db;
     } catch (err) {

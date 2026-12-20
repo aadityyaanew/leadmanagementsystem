@@ -322,8 +322,15 @@ export async function PUT(request) {
         : userName
       : "System";
 
-    // A. Bulk update status
+    // A. Bulk update status (Admin only)
     if (body.action === "bulkUpdateStatus") {
+      if (userRole !== "Admin") {
+        return NextResponse.json(
+          { success: false, error: "Bulk lead status updates are only allowed for Admin." },
+          { status: 403 }
+        );
+      }
+
       const { leadIds, status } = body;
       if (!Array.isArray(leadIds) || leadIds.length === 0) {
         return NextResponse.json({ success: false, error: "leadIds must be a non-empty array" }, { status: 400 });

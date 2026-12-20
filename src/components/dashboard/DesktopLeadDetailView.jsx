@@ -32,6 +32,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import {
   LEAD_STATUSES,
+  STATUS_COLOR_PRESETS,
   getLeadStatus,
   getSourceIntegrationLabel,
 } from "@/lib/constants";
@@ -102,6 +103,7 @@ export function DesktopLeadDetailView({
   collegeOptions = [],
   courseOptions = [],
   unitOptions = [],
+  statusOptions = [],
   allLeads = [],
 }) {
   const { currentRoleKey } = useLeads();
@@ -121,6 +123,11 @@ export function DesktopLeadDetailView({
 
   // Note form
   const [newNoteText, setNewNoteText] = useState("");
+
+  // Status update note/remark flow (mandatory for Counsellor, optional for Unit Head)
+  const [pendingStatus, setPendingStatus] = useState(null);
+  const [statusNote, setStatusNote] = useState("");
+  const [statusNoteError, setStatusNoteError] = useState("");
 
   const timelineEvents = useMemo(() => {
     const raw = Array.isArray(lead?.timeline) ? [...lead.timeline] : [];
@@ -150,7 +157,20 @@ export function DesktopLeadDetailView({
 
   if (!open || !lead) return null;
 
-  const statusObj = getLeadStatus(lead.status);
+  const effectiveStatuses =
+    statusOptions.length > 0
+      ? statusOptions.map((st) => ({
+          ...(STATUS_COLOR_PRESETS[st.color_key] || STATUS_COLOR_PRESETS.blue),
+          id: st.name,
+          label: st.name,
+          adminOnly: Boolean(st.admin_only),
+        }))
+      : Object.values(LEAD_STATUSES);
+
+  const statusObj =
+    effectiveStatuses.find(
+      (s) => String(s.id).toLowerCase() === String(lead.status || "").toLowerCase()
+    ) || getLeadStatus(lead.status);
   const whatsappUrl = getWhatsAppUrl(lead.mobile);
   const followUps = Array.isArray(lead.followUps) ? lead.followUps : [];
   const notes = Array.isArray(lead.notes) ? lead.notes : [];
@@ -192,13 +212,13 @@ export function DesktopLeadDetailView({
   return (
     <div className="fixed inset-0 z-40 bg-[#FBFBFC] flex flex-col overflow-hidden">
       {/* Top Bar */}
-      <div className="h-12 bg-white border-b border-slate-200 px-4 flex items-center justify-between shrink-0">
+      <div className="h-16 bg-white border-b border-slate-200 px-4 flex items-center justify-between shrink-0">
         <div className="flex items-center gap-3">
           <div className="flex items-center pr-3 border-r border-slate-200">
             <img
               src="/logo.jpeg"
               alt="Compare Degree"
-              className="h-9 w-auto object-contain mix-blend-multiply"
+              className="h-[52px] w-auto object-contain mix-blend-multiply"
             />
           </div>
           <button
@@ -489,11 +509,26 @@ export function DesktopLeadDetailView({
                 <div>
                   <label className="block text-[11px] text-slate-500 mb-1">Status</label>
                   <select
-                    value={lead.status || "New Lead"}
-                    onChange={(e) => onStatusChange?.(lead.id, e.target.value)}
+                    value={pendingStatus ?? (lead.status || "New Lead")}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      if (next === lead.status) {
+                        setPendingStatus(null);
+                        setStatusNote("");
+                        setStatusNoteError("");
+                        return;
+                      }
+                      if (currentRoleKey === "ADMIN") {
+                        onStatusChange?.(lead.id, next);
+                      } else {
+                        setPendingStatus(next);
+                        setStatusNote("");
+                        setStatusNoteError("");
+                      }
+                    }}
                     className="w-full h-8 px-2 rounded-md border border-slate-200 text-xs bg-white outline-none focus:border-[#8B1E1E]"
                   >
-                    {Object.values(LEAD_STATUSES).map((s) => (
+                    {effectiveStatuses.map((s) => (
                       <option
                         key={s.id}
                         value={s.id}
@@ -503,6 +538,61 @@ export function DesktopLeadDetailView({
                       </option>
                     ))}
                   </select>
+
+                  {pendingStatus && (
+                    <div className="mt-2 p-2.5 rounded-lg border border-rose-200 bg-[#FDF2F2]/70 space-y-2">
+                      <label className="block text-[11px] font-semibold text-slate-700">
+                        Note / Remark{" "}
+                        {currentRoleKey === "COUNSELLOR" ? (
+                          <span className="text-red-600">* (Required)</span>
+                        ) : (
+                          <span className="text-slate-400 font-normal">(Optional)</span>
+                        )}
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={statusNote}
+                        onChange={(e) => {
+                          setStatusNote(e.target.value);
+                          if (statusNoteError) setStatusNoteError("");
+                        }}
+                        placeholder={`Add remark for changing status to "${pendingStatus}"...`}
+                        className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs outline-none focus:border-[#8B1E1E] resize-none"
+                      />
+                      {statusNoteError && (
+                        <p className="text-[11px] font-medium text-red-600">{statusNoteError}</p>
+                      )}
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPendingStatus(null);
+                            setStatusNote("");
+                            setStatusNoteError("");
+                          }}
+                          className="px-2.5 py-1 rounded text-[11px] font-medium text-slate-600 hover:bg-white border border-slate-200 cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (currentRoleKey === "COUNSELLOR" && !statusNote.trim()) {
+                              setStatusNoteError("Note/remark is mandatory to update lead status.");
+                              return;
+                            }
+                            onStatusChange?.(lead.id, pendingStatus, statusNote.trim());
+                            setPendingStatus(null);
+                            setStatusNote("");
+                            setStatusNoteError("");
+                          }}
+                          className="px-2.5 py-1 rounded text-[11px] font-semibold text-white bg-[#8B1E1E] hover:bg-[#6D1414] cursor-pointer"
+                        >
+                          Save Status
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div>

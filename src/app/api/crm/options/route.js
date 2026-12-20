@@ -30,6 +30,15 @@ export async function GET() {
     } catch (err) {
       console.warn("Could not fetch sources:", err.message);
     }
+    let statuses = [];
+    try {
+      const [statusRows] = await db.query(
+        "SELECT id, name, description, color_key, admin_only, sort_order FROM lead_statuses WHERE is_active = 1 ORDER BY sort_order ASC, id ASC"
+      );
+      statuses = statusRows;
+    } catch (err) {
+      console.warn("Could not fetch lead_statuses:", err.message);
+    }
 
     return NextResponse.json({
       success: true,
@@ -43,6 +52,8 @@ export async function GET() {
       rawCounsellors: counsellors,
       sources: sources.map((s) => s.name),
       rawSources: sources,
+      statuses: statuses.map((s) => s.name),
+      rawStatuses: statuses,
     });
   } catch (error) {
     console.error("GET /api/crm/options error:", error);

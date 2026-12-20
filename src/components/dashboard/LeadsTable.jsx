@@ -15,13 +15,21 @@ import {
   ChevronRight,
   Copy,
   GraduationCap,
+  MessageCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { DropdownMenu, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from "@/components/ui/Dropdown";
-import { LEAD_STATUSES, COUNSELLORS, getLeadStatus } from "@/lib/constants";
+import { LEAD_STATUSES, COUNSELLORS, STATUS_COLOR_PRESETS, getLeadStatus } from "@/lib/constants";
 import { formatDate, formatRelativeTime, getInitials, cn, maskPhone, maskEmail, getLastActivityDate } from "@/lib/utils";
+
+function getWhatsAppUrl(phone = "") {
+  const digits = String(phone || "").replace(/\D/g, "");
+  if (digits.length < 10) return null;
+  const normalized = digits.length === 10 ? `91${digits}` : digits;
+  return `https://wa.me/${normalized}`;
+}
 
 export function LeadsTable({
   leads,
@@ -49,6 +57,7 @@ export function LeadsTable({
   currentRoleKey = "ADMIN",
 }) {
   const [counsellorOptions, setCounsellorOptions] = useState(COUNSELLORS);
+  const [statusOptions, setStatusOptions] = useState([]);
 
   useEffect(() => {
     fetch("/api/crm/options")
@@ -57,9 +66,24 @@ export function LeadsTable({
         if (data.success && Array.isArray(data.counsellors) && data.counsellors.length > 0) {
           setCounsellorOptions(data.counsellors);
         }
+        if (data.success && Array.isArray(data.rawStatuses) && data.rawStatuses.length > 0) {
+          setStatusOptions(
+            data.rawStatuses.map((st) => ({
+              ...(STATUS_COLOR_PRESETS[st.color_key] || STATUS_COLOR_PRESETS.blue),
+              id: st.name,
+              label: st.name,
+              adminOnly: Boolean(st.admin_only),
+            }))
+          );
+        }
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
+
+  const effectiveStatuses = statusOptions.length > 0 ? statusOptions : Object.values(LEAD_STATUSES);
+  const getStatusMeta = (name) =>
+    effectiveStatuses.find((s) => String(s.id).toLowerCase() === String(name || "").toLowerCase()) ||
+    getLeadStatus(name);
 
   const allPageIds = leads.map((l) => l.id);
   const isAllSelected = allPageIds.length > 0 && allPageIds.every((id) => selectedIds.includes(id));
@@ -134,7 +158,7 @@ export function LeadsTable({
               {paginatedLeads.map((lead, idx) => {
                 const rowNumber = (currentPage - 1) * pageSize + idx + 1;
                 const isSelected = selectedIds.includes(lead.id);
-                const statusMeta = getLeadStatus(lead.status);
+                const statusMeta = getStatusMeta(lead.status);
                 const isDuplicate = lead.leadType === "Duplicate";
 
                 return (
@@ -214,8 +238,21 @@ export function LeadsTable({
                       </div>
                     </div>
 
-                    {/* Quick Call + Open Audit Trail */}
+                    {/* Quick Call + WhatsApp + Open Audit Trail */}
                     <div className="flex items-center gap-1 shrink-0">
+                      {!((maskContact || Boolean(lead.is_masked)) && currentRoleKey === "COUNSELLOR") && getWhatsAppUrl(lead.mobile) && (
+                        <a
+                          href={getWhatsAppUrl(lead.mobile)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="p-2 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 transition-colors"
+                          aria-label={`WhatsApp ${lead.name}`}
+                          title="Chat on WhatsApp"
+                        >
+                          <MessageCircle className="h-4 w-4" />
+                        </a>
+                      )}
                       <button
                         type="button"
                         onClick={(e) => {
@@ -404,7 +441,7 @@ export function LeadsTable({
             ) : (
               paginatedLeads.map((lead) => {
                 const isSelected = selectedIds.includes(lead.id);
-                const statusMeta = getLeadStatus(lead.status);
+                const statusMeta = getStatusMeta(lead.status);
                 const isDuplicate = lead.leadType === "Duplicate";
 
                 return (
@@ -493,6 +530,17 @@ export function LeadsTable({
                               : lead.mobile}
                           </span>
                           <div className="opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1">
+                            {!((maskContact || Boolean(lead.is_masked)) && currentRoleKey === "COUNSELLOR") && getWhatsAppUrl(lead.mobile) && (
+                              <a
+                                href={getWhatsAppUrl(lead.mobile)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="p-1 rounded text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50"
+                                title="Chat on WhatsApp"
+                              >
+                                <MessageCircle className="h-3.5 w-3.5" />
+                              </a>
+                            )}
                             <button
                               onClick={() => onQuickContact(lead, "call")}
                               className="p-1 rounded text-slate-400 hover:text-emerald-700 hover:bg-emerald-50"
@@ -631,39 +679,54 @@ export function LeadsTable({
                       </td>
                     )}
 
-                    {/* Lead Status with 1-click Dropdown */}
+                    {/* Lead Status (Admin inline dropdown; read-only for Counsellor & Unit Head) */}
                     {columnsVisibility.status && (
                       <td className={densityStyles[density]}>
-                        <DropdownMenu
-                          trigger={
-                            <button
-                              type="button"
-                              className={cn(
-                                "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-all hover:ring-2 hover:ring-offset-1 hover:ring-slate-300",
-                                statusMeta.bg,
-                                statusMeta.color,
-                                statusMeta.border
-                              )}
-                            >
-                              <span className={cn("h-1.5 w-1.5 rounded-full", statusMeta.dot)} />
-                              <span>{lead.status}</span>
-                            </button>
-                          }
-                        >
-                          <DropdownMenuLabel>Change Status</DropdownMenuLabel>
-                          {Object.values(LEAD_STATUSES).filter(s => !(s.adminOnly && currentRoleKey === "COUNSELLOR")).map((status) => (
-                            <DropdownMenuItem
-                              key={status.id}
-                              onClick={() => onQuickStatusChange(lead.id, status.id)}
-                              className="gap-2"
-                            >
-                              <span className={cn("h-2 w-2 rounded-full", status.dot)} />
-                              <span className={status.id === lead.status ? "font-bold text-[#8B1E1E]" : ""}>
-                                {status.label}
-                              </span>
-                            </DropdownMenuItem>
-                          ))}
-                        </DropdownMenu>
+                        {currentRoleKey === "ADMIN" ? (
+                          <DropdownMenu
+                            trigger={
+                              <button
+                                type="button"
+                                className={cn(
+                                  "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-all hover:ring-2 hover:ring-offset-1 hover:ring-slate-300",
+                                  statusMeta.bg,
+                                  statusMeta.color,
+                                  statusMeta.border
+                                )}
+                              >
+                                <span className={cn("h-1.5 w-1.5 rounded-full", statusMeta.dot)} />
+                                <span>{lead.status}</span>
+                              </button>
+                            }
+                          >
+                            <DropdownMenuLabel>Change Status</DropdownMenuLabel>
+                            {effectiveStatuses.filter(s => !(s.adminOnly && currentRoleKey === "COUNSELLOR")).map((status) => (
+                              <DropdownMenuItem
+                                key={status.id}
+                                onClick={() => onQuickStatusChange(lead.id, status.id)}
+                                className="gap-2"
+                              >
+                                <span className={cn("h-2 w-2 rounded-full", status.dot)} />
+                                <span className={status.id === lead.status ? "font-bold text-[#8B1E1E]" : ""}>
+                                  {status.label}
+                                </span>
+                              </DropdownMenuItem>
+                            ))}
+                          </DropdownMenu>
+                        ) : (
+                          <span
+                            title="Open lead to update status"
+                            className={cn(
+                              "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border select-none",
+                              statusMeta.bg,
+                              statusMeta.color,
+                              statusMeta.border
+                            )}
+                          >
+                            <span className={cn("h-1.5 w-1.5 rounded-full", statusMeta.dot)} />
+                            <span>{lead.status}</span>
+                          </span>
+                        )}
                       </td>
                     )}
 

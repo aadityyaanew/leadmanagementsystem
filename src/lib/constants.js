@@ -1,3 +1,17 @@
+export const STATUS_COLOR_PRESETS = {
+  blue:    { label: "Blue",    color: "text-blue-700",    bg: "bg-blue-50/90",    border: "border-blue-200",    dot: "bg-blue-500" },
+  rose:    { label: "Rose",    color: "text-rose-700",    bg: "bg-rose-50/90",    border: "border-rose-200",    dot: "bg-rose-500" },
+  amber:   { label: "Amber",   color: "text-amber-700",   bg: "bg-amber-50/90",   border: "border-amber-200",   dot: "bg-amber-500" },
+  slate:   { label: "Slate",   color: "text-slate-700",   bg: "bg-slate-50/90",   border: "border-slate-200",   dot: "bg-slate-500" },
+  yellow:  { label: "Yellow",  color: "text-yellow-700",  bg: "bg-yellow-50/90",  border: "border-yellow-200",  dot: "bg-yellow-500" },
+  indigo:  { label: "Indigo",  color: "text-indigo-700",  bg: "bg-indigo-50/90",  border: "border-indigo-200",  dot: "bg-indigo-500" },
+  purple:  { label: "Purple",  color: "text-purple-700",  bg: "bg-purple-50/90",  border: "border-purple-200",  dot: "bg-purple-500" },
+  teal:    { label: "Teal",    color: "text-teal-700",    bg: "bg-teal-50/90",    border: "border-teal-200",    dot: "bg-teal-500" },
+  emerald: { label: "Emerald", color: "text-emerald-700", bg: "bg-emerald-50/90", border: "border-emerald-200", dot: "bg-emerald-500" },
+  gray:    { label: "Gray",    color: "text-gray-700",    bg: "bg-gray-50/90",    border: "border-gray-200",    dot: "bg-gray-500" },
+  red:     { label: "Red",     color: "text-red-700",     bg: "bg-red-50/90",     border: "border-red-200",     dot: "bg-red-500" },
+};
+
 export const LEAD_STATUSES = {
   NEW_LEAD: {
     id: "New Lead",

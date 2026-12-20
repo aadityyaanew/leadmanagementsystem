@@ -19,6 +19,7 @@ import {
   Share2,
   ExternalLink,
   Webhook,
+  Tag,
 } from "lucide-react";
 
 const NAV_ITEMS = [
@@ -27,8 +28,9 @@ const NAV_ITEMS = [
   { href: "/admin/colleges",  label: "Colleges",  icon: Landmark },
   { href: "/admin/courses",   label: "Courses",   icon: GraduationCap },
   { href: "/admin/units",     label: "Units",     icon: Building2 },
-  { href: "/admin/sources",      label: "Sources",      icon: Share2 },
-  { href: "/admin/meta-webhook", label: "Meta Webhook", icon: Webhook },
+  { href: "/admin/sources",      label: "Sources",       icon: Share2 },
+  { href: "/admin/statuses",     label: "Lead Statuses", icon: Tag },
+  { href: "/admin/meta-webhook", label: "Meta Webhook",  icon: Webhook },
   { href: "/admin/reports",      label: "Reports",      icon: BarChart3 },
 ];
 
@@ -111,7 +113,7 @@ export default function AdminLayout({ children }) {
 
       {/* ── Sidebar ─────────────────────────────────────────────────────── */}
       <aside
-        className={`fixed top-0 left-0 h-screen z-50 w-64 flex-shrink-0 bg-white border-r border-slate-200/80 flex flex-col shadow-xl transition-transform duration-300
+        className={`fixed top-0 left-0 h-screen z-50 lg:z-30 w-64 flex-shrink-0 bg-white border-r border-slate-200/80 flex flex-col shadow-xl transition-transform duration-300
           ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}
           ${!desktopCollapsed ? "lg:sticky lg:translate-x-0 lg:shadow-none" : "lg:fixed lg:-translate-x-full"}`}
       >

@@ -32,7 +32,7 @@ export function Header({
 
   return (
     <header className="sticky top-0 z-30 w-full border-b border-slate-200/80 bg-white/95 backdrop-blur-md shadow-xs transition-all">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
         {/* Mobile Menu Button + Brand & Logo */}
         <div className="flex items-center gap-2.5 sm:gap-3.5">
           <button
@@ -45,7 +45,7 @@ export function Header({
           </button>
 
           <div className="flex items-center">
-            <img src="/logo.jpeg" alt="CMS Logo" className="h-10 sm:h-12 w-auto object-contain mix-blend-multiply" />
+            <img src="/logo.jpeg" alt="CMS Logo" className="h-14 sm:h-16 w-auto object-contain mix-blend-multiply" />
           </div>
 
           <div className="hidden sm:block border-l border-slate-200 pl-3">

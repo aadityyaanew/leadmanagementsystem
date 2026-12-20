@@ -48,34 +48,36 @@ export function BulkActionsBar({
         <span className="text-xs font-medium text-slate-300">Selected</span>
       </div>
 
-      {/* Quick Status Update */}
-      <DropdownMenu
-        side="top"
-        align="left"
-        className="max-h-72 overflow-y-auto mb-2"
-        trigger={
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-xs text-slate-200 hover:text-white hover:bg-slate-800 gap-1.5 h-8 font-medium"
-          >
-            <span>Update Status</span>
-            <ChevronDown className="h-3 w-3 text-slate-400" />
-          </Button>
-        }
-      >
-        <DropdownMenuLabel>Set Status for {selectedIds.length} leads</DropdownMenuLabel>
-        {Object.values(LEAD_STATUSES).filter(s => !(s.adminOnly && currentRoleKey === "COUNSELLOR")).map((status) => (
-          <DropdownMenuItem
-            key={status.id}
-            onClick={() => onBulkStatusChange(status.id)}
-            className="gap-2"
-          >
-            <span className={`h-2 w-2 rounded-full ${status.dot}`} />
-            <span>{status.label}</span>
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenu>
+      {/* Quick Status Update (Admin only) */}
+      {currentRoleKey === "ADMIN" && (
+        <DropdownMenu
+          side="top"
+          align="left"
+          className="max-h-72 overflow-y-auto mb-2"
+          trigger={
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-xs text-slate-200 hover:text-white hover:bg-slate-800 gap-1.5 h-8 font-medium"
+            >
+              <span>Update Status</span>
+              <ChevronDown className="h-3 w-3 text-slate-400" />
+            </Button>
+          }
+        >
+          <DropdownMenuLabel>Set Status for {selectedIds.length} leads</DropdownMenuLabel>
+          {Object.values(LEAD_STATUSES).filter(s => !(s.adminOnly && currentRoleKey === "COUNSELLOR")).map((status) => (
+            <DropdownMenuItem
+              key={status.id}
+              onClick={() => onBulkStatusChange(status.id)}
+              className="gap-2"
+            >
+              <span className={`h-2 w-2 rounded-full ${status.dot}`} />
+              <span>{status.label}</span>
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenu>
+      )}
 
       {/* Bulk Assign Counsellor */}
       {canAssign && (

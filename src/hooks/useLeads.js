@@ -410,10 +410,66 @@ export function useLeads() {
 
   // Quick update status
   const updateLeadStatus = useCallback(
-    (id, newStatus) => {
-      updateLead(id, { status: newStatus });
+    async (id, newStatus, statusNote = "") => {
+      const cleanNote = String(statusNote || "").trim();
+      if (!cleanNote) {
+        updateLead(id, { status: newStatus });
+        return;
+      }
+
+      const now = new Date().toISOString();
+      const actor = getActorLabel(currentRole);
+      const currentLead = leadsRef.current.find((lead) => lead.id === id);
+      const prevStatus = currentLead?.status || "New Lead";
+
+      const newNote = {
+        id: "note-" + Date.now(),
+        date: now,
+        author: currentRole.name,
+        text: `[Status → ${newStatus}] ${cleanNote}`,
+      };
+
+      const newTimelineEvent = {
+        date: now,
+        event: "Status Changed",
+        detail: `Status changed from "${prevStatus}" to "${newStatus}" — Note: ${cleanNote}`,
+        actor,
+      };
+
+      const updatedNotes = [newNote, ...(currentLead?.notes || [])];
+      const updatedTimeline = [newTimelineEvent, ...(currentLead?.timeline || [])];
+
+      setLeads((prev) =>
+        prev.map((lead) =>
+          lead.id === id
+            ? {
+                ...lead,
+                status: newStatus,
+                notes: updatedNotes,
+                timeline: updatedTimeline,
+              }
+            : lead
+        )
+      );
+
+      try {
+        await fetch("/api/leads", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id,
+            updatedFields: {
+              status: newStatus,
+              notes: updatedNotes,
+              timeline: updatedTimeline,
+            },
+          }),
+        });
+      } catch (err) {
+        console.error("Error updating lead status with note in MySQL:", err);
+      }
     },
-    [updateLead]
+    [updateLead, currentRole]
   );
 
   // Delete lead (persists to MySQL)

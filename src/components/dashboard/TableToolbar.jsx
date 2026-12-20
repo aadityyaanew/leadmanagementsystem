@@ -48,6 +48,7 @@ export function TableToolbar({
     units: [],
     counsellors: [],
     sources: [],
+    rawStatuses: [],
   });
 
   React.useEffect(() => {
@@ -61,6 +62,7 @@ export function TableToolbar({
             units: data.units || [],
             counsellors: data.counsellors || [],
             sources: data.sources || [],
+            rawStatuses: data.rawStatuses || [],
           });
         }
       })
@@ -318,7 +320,10 @@ export function TableToolbar({
                 className="w-full h-8 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#8B1E1E]"
               >
                 <option value="ALL">All Statuses</option>
-                {Object.values(LEAD_STATUSES).filter(s => !(s.adminOnly && currentRoleKey === "COUNSELLOR")).map((status) => (
+                {(dbOptions.rawStatuses.length > 0
+                  ? dbOptions.rawStatuses.map((s) => ({ id: s.name, label: s.name, adminOnly: Boolean(s.admin_only) }))
+                  : Object.values(LEAD_STATUSES)
+                ).filter(s => !(s.adminOnly && currentRoleKey === "COUNSELLOR")).map((status) => (
                   <option key={status.id} value={status.id}>
                     {status.label}
                   </option>

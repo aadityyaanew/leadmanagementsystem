@@ -23,7 +23,7 @@ import { Sheet, SheetHeader, SheetTitle, SheetDescription, SheetContent, SheetFo
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { LEAD_STATUSES, COUNSELLORS, COLLEGES, COURSES, getLeadStatus, getSourceIntegrationLabel } from "@/lib/constants";
+import { LEAD_STATUSES, COUNSELLORS, COLLEGES, COURSES, STATUS_COLOR_PRESETS, getLeadStatus, getSourceIntegrationLabel } from "@/lib/constants";
 import { formatDate, formatRelativeTime, getInitials, cn } from "@/lib/utils";
 import { DesktopLeadDetailView } from "./DesktopLeadDetailView";
 
@@ -84,6 +84,7 @@ export function LeadDetailsSheet({
   const [rawColleges, setRawColleges] = useState([]);
   const [rawCourses, setRawCourses] = useState([]);
   const [rawUnits, setRawUnits] = useState([]);
+  const [rawStatuses, setRawStatuses] = useState([]);
 
   useEffect(() => {
     fetch("/api/crm/options")
@@ -108,6 +109,9 @@ export function LeadDetailsSheet({
           if (Array.isArray(data.rawUnits)) {
             setRawUnits(data.rawUnits);
           }
+          if (Array.isArray(data.rawStatuses)) {
+            setRawStatuses(data.rawStatuses);
+          }
         }
       })
       .catch(() => {});
@@ -122,6 +126,11 @@ export function LeadDetailsSheet({
 
   // New note form state
   const [newNoteText, setNewNoteText] = useState("");
+
+  // Status update note/remark flow (mandatory for Counsellor, optional for Unit Head)
+  const [pendingStatus, setPendingStatus] = useState(null);
+  const [statusNote, setStatusNote] = useState("");
+  const [statusNoteError, setStatusNoteError] = useState("");
 
   // Quick punch call status & lead record state (in Audit Trail tab)
   const [punchCallStatus, setPunchCallStatus] = useState("Connected - Discussion Done");
@@ -307,6 +316,7 @@ export function LeadDetailsSheet({
         collegeOptions={collegeOptions}
         courseOptions={availableCourses}
         unitOptions={rawUnits}
+        statusOptions={rawStatuses}
         allLeads={allLeads}
       />
     );
@@ -320,7 +330,7 @@ export function LeadDetailsSheet({
           <img
             src="/logo.jpeg"
             alt="Compare Degree"
-            className="h-9 w-auto object-contain mix-blend-multiply"
+            className="h-12 w-auto object-contain mix-blend-multiply"
           />
         </div>
         <div className="flex items-start justify-between gap-3 pr-6">
@@ -562,20 +572,99 @@ export function LeadDetailsSheet({
               </label>
               <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
                 <select
-                  value={lead.status}
-                  onChange={(e) => onStatusChange(lead.id, e.target.value)}
+                  value={pendingStatus ?? lead.status}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    if (next === lead.status) {
+                      setPendingStatus(null);
+                      setStatusNote("");
+                      setStatusNoteError("");
+                      return;
+                    }
+                    if (currentRoleKey === "ADMIN") {
+                      onStatusChange(lead.id, next);
+                    } else {
+                      setPendingStatus(next);
+                      setStatusNote("");
+                      setStatusNoteError("");
+                    }
+                  }}
                   className="w-full sm:flex-1 h-9 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#8B1E1E]"
                 >
-                  {Object.values(LEAD_STATUSES).filter(s => !(s.adminOnly && currentRoleKey === "COUNSELLOR")).map((status) => (
+                  {(rawStatuses.length > 0
+                    ? rawStatuses.map((s) => ({
+                        ...(STATUS_COLOR_PRESETS[s.color_key] || STATUS_COLOR_PRESETS.blue),
+                        id: s.name,
+                        label: s.name,
+                        description: s.description || "",
+                        adminOnly: Boolean(s.admin_only),
+                      }))
+                    : Object.values(LEAD_STATUSES)
+                  ).filter(s => !(s.adminOnly && currentRoleKey === "COUNSELLOR")).map((status) => (
                     <option key={status.id} value={status.id}>
-                      {status.label} — {status.description}
+                      {status.label}{status.description ? ` — ${status.description}` : ""}
                     </option>
                   ))}
                 </select>
-                <span className={cn("px-2.5 py-1 rounded-full text-xs font-semibold border", statusMeta.bg, statusMeta.color, statusMeta.border)}>
+                <span className={cn("px-2.5 py-1 rounded-full text-xs font-semibold border self-start sm:self-auto", statusMeta.bg, statusMeta.color, statusMeta.border)}>
                   {lead.status}
                 </span>
               </div>
+
+              {pendingStatus && (
+                <div className="mt-3 p-3 rounded-lg border border-rose-200 bg-[#FDF2F2]/80 space-y-2">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Note / Remark{" "}
+                    {currentRoleKey === "COUNSELLOR" ? (
+                      <span className="text-red-600">* (Required)</span>
+                    ) : (
+                      <span className="text-slate-400 font-normal">(Optional)</span>
+                    )}
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={statusNote}
+                    onChange={(e) => {
+                      setStatusNote(e.target.value);
+                      if (statusNoteError) setStatusNoteError("");
+                    }}
+                    placeholder={`Add remark for changing status to "${pendingStatus}"...`}
+                    className="w-full px-2.5 py-2 rounded-md border border-slate-300 bg-white text-xs outline-none focus:border-[#8B1E1E] resize-none"
+                  />
+                  {statusNoteError && (
+                    <p className="text-[11px] font-medium text-red-600">{statusNoteError}</p>
+                  )}
+                  <div className="flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPendingStatus(null);
+                        setStatusNote("");
+                        setStatusNoteError("");
+                      }}
+                      className="px-3 py-1.5 rounded-md text-xs font-medium text-slate-600 bg-white border border-slate-200"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (currentRoleKey === "COUNSELLOR" && !statusNote.trim()) {
+                          setStatusNoteError("Note/remark is mandatory to update lead status.");
+                          return;
+                        }
+                        onStatusChange(lead.id, pendingStatus, statusNote.trim());
+                        setPendingStatus(null);
+                        setStatusNote("");
+                        setStatusNoteError("");
+                      }}
+                      className="px-3 py-1.5 rounded-md text-xs font-semibold text-white bg-[#8B1E1E] hover:bg-[#6D1414]"
+                    >
+                      Save Status
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Core Info Grid */}
