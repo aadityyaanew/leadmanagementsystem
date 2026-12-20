@@ -31,7 +31,7 @@ export function Dialog({ open, onOpenChange, children }) {
         onClick={() => onOpenChange?.(false)}
       />
       {/* Modal Dialog Content Container */}
-      <div className="relative z-10 my-auto">{children}</div>
+      <div className="relative z-10 my-auto w-full flex justify-center">{children}</div>
     </div>
   );
 }
@@ -49,7 +49,7 @@ export function DialogContent({ className, children, onClose, size = "md", ...pr
   return (
     <div
       className={cn(
-        "relative w-full rounded-2xl bg-white p-6 shadow-2xl transition-all border border-slate-200 text-slate-900 animate-in fade-in zoom-in-95 duration-150",
+        "relative w-full rounded-2xl bg-white p-4 sm:p-6 max-h-[90vh] overflow-y-auto shadow-2xl transition-all border border-slate-200 text-slate-900 animate-in fade-in zoom-in-95 duration-150",
         sizeClasses[size] || sizeClasses.md,
         className
       )}

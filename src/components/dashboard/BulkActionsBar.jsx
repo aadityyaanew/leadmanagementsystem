@@ -40,8 +40,8 @@ export function BulkActionsBar({
   if (!selectedIds || selectedIds.length === 0) return null;
 
   return (
-    <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 rounded-2xl border border-slate-800 bg-slate-900/95 backdrop-blur-md px-4 py-2 text-white shadow-2xl ring-1 ring-white/10 animate-in fade-in slide-in-from-bottom-4 duration-200">
-      <div className="flex items-center gap-2 pr-3 border-r border-slate-700/80">
+    <div className="fixed bottom-3 left-3 right-3 sm:bottom-6 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 z-50 flex flex-wrap sm:flex-nowrap items-center justify-between sm:justify-start gap-1.5 sm:gap-2 rounded-2xl border border-slate-800 bg-slate-900/95 backdrop-blur-md px-3 py-2 sm:px-4 text-white shadow-2xl ring-1 ring-white/10 animate-in fade-in slide-in-from-bottom-4 duration-200">
+      <div className="flex items-center gap-2 pr-2 sm:pr-3 border-r border-slate-700/80">
         <span className="flex h-5 min-w-5 px-1.5 items-center justify-center rounded-full bg-[#8B1E1E] text-[11px] font-bold text-white shadow-xs">
           {selectedIds.length}
         </span>

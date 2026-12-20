@@ -14,6 +14,7 @@
  */
 
 import { getDbPool } from "./db.js";
+import { getSourceIntegrationLabel } from "./constants.js";
 
 /**
  * Normalizes a phone number to last 10 digits for matching.
@@ -182,7 +183,9 @@ export async function distributeSingleLead({
         {
           date: now,
           event: "Duplicate Lead Recorded",
-          detail: `Duplicate inquiry linked to Primary Lead #${primaryLead.id} (matched via ${dupCheck.matchType}). Recorded by ${actor}.`,
+          detail: `Duplicate inquiry from ${getSourceIntegrationLabel(leadData.source)} linked to Primary Lead #${primaryLead.id} (matched via ${dupCheck.matchType}).`,
+          actor,
+          source: getSourceIntegrationLabel(leadData.source),
         },
       ],
     };
@@ -281,11 +284,14 @@ export async function distributeSingleLead({
     }
   }
 
+  const sourceLabel = getSourceIntegrationLabel(leadData.source);
   const initialTimeline = [
     {
       date: now,
       event: "Lead Punched",
-      detail: `Punched via ${leadData.source || "Direct Entry"} by ${actor}`,
+      detail: `Captured via ${sourceLabel}`,
+      actor,
+      source: sourceLabel,
     },
   ];
 
@@ -436,7 +442,9 @@ export async function distributeBulkLeads({
           {
             date: now,
             event: "Duplicate Lead Recorded",
-            detail: `Bulk upload detected duplicate of Primary Lead #${primaryLead.id} (${dupCheck.matchType}). Recorded by ${actor}.`,
+            detail: `Bulk upload from ${getSourceIntegrationLabel(row.source || "CSV Import")} detected duplicate of Primary Lead #${primaryLead.id} (${dupCheck.matchType}).`,
+            actor,
+            source: getSourceIntegrationLabel(row.source || "CSV Import"),
           },
         ],
       };
@@ -535,11 +543,14 @@ export async function distributeBulkLeads({
       };
     }
 
+    const bulkSourceLabel = getSourceIntegrationLabel(row.source || "CSV Import");
     const timeline = [
       {
         date: now,
         event: "Lead Uploaded",
-        detail: `Uploaded via bulk import by ${actor}`,
+        detail: `Uploaded from ${bulkSourceLabel} via bulk import`,
+        actor,
+        source: bulkSourceLabel,
       },
       assignmentTimelineEvent,
     ];

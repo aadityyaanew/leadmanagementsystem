@@ -147,7 +147,7 @@ export function TableToolbar({
         </div>
 
         {/* Right side tools: Column Visibility, Density, Export */}
-        <div className="flex items-center gap-2 self-end lg:self-auto">
+        <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto justify-start lg:justify-end">
           {/* Table Density Switcher */}
           <div className="hidden sm:flex items-center rounded-lg border border-slate-200 bg-white p-0.5 text-xs shadow-2xs">
             <button
@@ -185,7 +185,8 @@ export function TableToolbar({
             </button>
           </div>
 
-          {/* Column Visibility Selector */}
+          {/* Column Visibility Selector (desktop table only) */}
+          <div className="hidden md:block">
           <DropdownMenu
             align="right"
             trigger={
@@ -214,6 +215,7 @@ export function TableToolbar({
               );
             })}
           </DropdownMenu>
+          </div>
 
           {/* Distribute Unassigned Leads (Admin & Unit Head) */}
           {currentRoleKey !== "COUNSELLOR" && onDistributeUnassigned && unassignedCount > 0 && (

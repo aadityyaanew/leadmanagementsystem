@@ -121,6 +121,11 @@ export function CRMPage({ embedded = false }) {
   const [editingLead, setEditingLead] = useState(null);
   const [viewingLead, setViewingLead] = useState(null);
 
+  const activeViewingLead = useMemo(() => {
+    if (!viewingLead) return null;
+    return leads.find((l) => l.id === viewingLead.id) || viewingLead;
+  }, [leads, viewingLead]);
+
   const [contactModalData, setContactModalData] = useState({
     open: false,
     lead: null,
@@ -317,6 +322,18 @@ export function CRMPage({ embedded = false }) {
       }
     },
     [updateLead, addToast, viewingLead]
+  );
+
+  const handleQuickAcademicChange = useCallback(
+    (leadId, { college, course }) => {
+      updateLead(leadId, { college, course });
+      addToast({
+        title: "Preferred College & Course Saved",
+        description: `${college || "College"} • ${course || "Course"}`,
+        type: "success",
+      });
+    },
+    [updateLead, addToast]
   );
 
   const handleDeleteLeadConfirm = useCallback(() => {
@@ -666,23 +683,23 @@ export function CRMPage({ embedded = false }) {
             <span className="sm:hidden">Punch</span>
           </button>
         </div>
-        <div className="px-4 sm:px-6 lg:px-8 py-6 space-y-4">
+        <div className="px-3 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-4">
           <MetricCards metrics={metrics} activePresetFilter={presetFilter} onSelectPresetFilter={handleSelectPresetFilter} />
           {/* Quick Filter Tabs */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-2 text-xs font-medium no-scrollbar">
-            <button onClick={() => setPresetFilter("ALL")} className={`px-3 py-1.5 rounded-lg border transition-all ${presetFilter === "ALL" ? "bg-[#8B1E1E] text-white border-[#8B1E1E] shadow-xs font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}>Total ({visibleLeads.length})</button>
-            <button onClick={() => setPresetFilter("NEW_LEAD")} className={`px-3 py-1.5 rounded-lg border transition-all flex items-center gap-1 ${presetFilter === "NEW_LEAD" || presetFilter === "PENDING" ? "bg-blue-700 text-white border-blue-700 font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}><Clock className="h-3 w-3" />New ({metrics.newLeads})</button>
-            <button onClick={() => setPresetFilter("HOT_LEADS")} className={`px-3 py-1.5 rounded-lg border transition-all flex items-center gap-1 ${presetFilter === "HOT_LEADS" ? "bg-amber-700 text-white border-amber-700 font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}><span className="h-1.5 w-1.5 rounded-full bg-amber-500" />Hot ({metrics.hotLeads})</button>
-            <button onClick={() => setPresetFilter("REGISTRATION_PAID")} className={`px-3 py-1.5 rounded-lg border transition-all ${presetFilter === "REGISTRATION_PAID" ? "bg-purple-700 text-white border-purple-700 font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}>Reg. Paid ({metrics.registrationPaid})</button>
-            <button onClick={() => setPresetFilter("FEES_PAID")} className={`px-3 py-1.5 rounded-lg border transition-all ${presetFilter === "FEES_PAID" ? "bg-teal-700 text-white border-teal-700 font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}>Fees ({metrics.feesPaid})</button>
-            <button onClick={() => setPresetFilter("ADMISSION_APPROVED")} className={`px-3 py-1.5 rounded-lg border transition-all flex items-center gap-1 ${presetFilter === "ADMISSION_APPROVED" || presetFilter === "ADMITTED" ? "bg-emerald-700 text-white border-emerald-700 font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}><CheckCircle2 className="h-3 w-3" />Admitted ({metrics.admissionApproved})</button>
+            <button onClick={() => setPresetFilter("ALL")} className={`px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 ${presetFilter === "ALL" ? "bg-[#8B1E1E] text-white border-[#8B1E1E] shadow-xs font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}>Total ({visibleLeads.length})</button>
+            <button onClick={() => setPresetFilter("NEW_LEAD")} className={`px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 flex items-center gap-1 ${presetFilter === "NEW_LEAD" || presetFilter === "PENDING" ? "bg-blue-700 text-white border-blue-700 font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}><Clock className="h-3 w-3" />New ({metrics.newLeads})</button>
+            <button onClick={() => setPresetFilter("HOT_LEADS")} className={`px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 flex items-center gap-1 ${presetFilter === "HOT_LEADS" ? "bg-amber-700 text-white border-amber-700 font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}><span className="h-1.5 w-1.5 rounded-full bg-amber-500" />Hot ({metrics.hotLeads})</button>
+            <button onClick={() => setPresetFilter("REGISTRATION_PAID")} className={`px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 ${presetFilter === "REGISTRATION_PAID" ? "bg-purple-700 text-white border-purple-700 font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}>Reg. Paid ({metrics.registrationPaid})</button>
+            <button onClick={() => setPresetFilter("FEES_PAID")} className={`px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 ${presetFilter === "FEES_PAID" ? "bg-teal-700 text-white border-teal-700 font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}>Fees ({metrics.feesPaid})</button>
+            <button onClick={() => setPresetFilter("ADMISSION_APPROVED")} className={`px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 flex items-center gap-1 ${presetFilter === "ADMISSION_APPROVED" || presetFilter === "ADMITTED" ? "bg-emerald-700 text-white border-emerald-700 font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}><CheckCircle2 className="h-3 w-3" />Admitted ({metrics.admissionApproved})</button>
           </div>
           <TableToolbar searchQuery={searchQuery} onSearchChange={(val) => { setSearchQuery(val); setCurrentPage(1); }} filters={filters} onFilterChange={handleFilterChange} onResetFilters={handleResetFilters} columnsVisibility={columnsVisibility} onToggleColumn={handleToggleColumn} density={density} onDensityChange={setDensity} onExportCSV={() => handleExportCSV(false)} onImportCSV={handleImportCSV} onDistributeUnassigned={() => setIsDistributeModalOpen(true)} unassignedCount={unassignedCount} totalResultsCount={processedLeads.length} />
           <LeadsTable leads={processedLeads} currentRoleKey={currentRoleKey} columnsVisibility={columnsVisibility} density={density} sortConfig={sortConfig} onSort={handleSort} selectedIds={selectedIds} onToggleSelectRow={handleToggleSelectRow} onToggleSelectAll={handleToggleSelectAll} onViewLead={(lead) => setViewingLead(lead)} onEditLead={(lead) => { setEditingLead(lead); setIsAddModalOpen(true); }} onDeleteLead={(lead) => setDeleteConfirmData({ open: true, lead, isBulk: false })} onQuickStatusChange={handleQuickStatusChange} onQuickCounsellorChange={handleQuickCounsellorChange} onQuickContact={handleQuickContact} canDelete={currentRole.permissions.canDeleteLeads} canAssignCounsellor={currentRole.permissions.canAssignCounsellor} currentPage={currentPage} pageSize={pageSize} onPageChange={setCurrentPage} onPageSizeChange={(newSize) => { setPageSize(newSize); setCurrentPage(1); }} />
         </div>
         <BulkActionsBar selectedIds={selectedIds} onClearSelection={handleClearSelection} onBulkStatusChange={handleBulkStatusChange} onBulkAssignCounsellor={handleBulkAssignCounsellor} onBulkDelete={() => setDeleteConfirmData({ open: true, lead: null, isBulk: true })} onExportSelected={() => handleExportCSV(true)} canDelete={currentRole.permissions.canDeleteLeads} canAssign={currentRole.permissions.canAssignCounsellor} />
         <AddEditLeadDialog open={isAddModalOpen} currentRoleKey={currentRoleKey} onOpenChange={(val) => { setIsAddModalOpen(val); if (!val) setEditingLead(null); }} editingLead={editingLead} onSave={handleSaveLead} checkDuplicate={checkDuplicate} />
-        <LeadDetailsSheet open={Boolean(viewingLead)} onOpenChange={(open) => { if (!open) setViewingLead(null); }} lead={viewingLead} onEditLead={(lead) => { setEditingLead(lead); setIsAddModalOpen(true); }} onDeleteLead={(lead) => setDeleteConfirmData({ open: true, lead, isBulk: false })} onStatusChange={handleQuickStatusChange} onCounsellorChange={handleQuickCounsellorChange} onAddFollowUp={handleLogInteraction} onAddNote={(leadId, noteText) => { addNote(leadId, noteText, currentRole.name); addToast({ title: "Note Added", description: "Internal note saved.", type: "info" }); }} onQuickContact={handleQuickContact} onViewRelatedLead={(related) => setViewingLead(related)} canDelete={currentRole.permissions.canDeleteLeads} canAssignCounsellor={currentRole.permissions.canAssignCounsellor} allLeads={leads} />
+        <LeadDetailsSheet open={Boolean(activeViewingLead)} onOpenChange={(open) => { if (!open) setViewingLead(null); }} lead={activeViewingLead} onEditLead={(lead) => { setEditingLead(lead); setIsAddModalOpen(true); }} onDeleteLead={(lead) => setDeleteConfirmData({ open: true, lead, isBulk: false })} onStatusChange={handleQuickStatusChange} onCounsellorChange={handleQuickCounsellorChange} onAcademicChange={handleQuickAcademicChange} onAddFollowUp={handleLogInteraction} onAddNote={(leadId, noteText) => { addNote(leadId, noteText, currentRole.name); addToast({ title: "Note Added", description: "Internal note saved.", type: "info" }); }} onQuickContact={handleQuickContact} onViewRelatedLead={(related) => setViewingLead(related)} canDelete={currentRole.permissions.canDeleteLeads} canAssignCounsellor={currentRole.permissions.canAssignCounsellor} allLeads={leads} />
         <QuickContactModal open={contactModalData.open} onOpenChange={(val) => setContactModalData((prev) => ({ ...prev, open: val }))} lead={contactModalData.lead} type={contactModalData.type} onLogInteraction={handleLogInteraction} />
         <DeleteConfirmDialog open={deleteConfirmData.open} onOpenChange={(val) => setDeleteConfirmData((prev) => ({ ...prev, open: val }))} targetLead={deleteConfirmData.lead} isBulk={deleteConfirmData.isBulk} count={selectedIds.length} onConfirm={handleDeleteLeadConfirm} />
       </>
@@ -885,11 +902,11 @@ export function CRMPage({ embedded = false }) {
 
       {/* Complete Lead Profile Sheet / Drawer */}
       <LeadDetailsSheet
-        open={Boolean(viewingLead)}
+        open={Boolean(activeViewingLead)}
         onOpenChange={(open) => {
           if (!open) setViewingLead(null);
         }}
-        lead={viewingLead}
+        lead={activeViewingLead}
         onEditLead={(lead) => {
           setEditingLead(lead);
           setIsAddModalOpen(true);
@@ -903,6 +920,7 @@ export function CRMPage({ embedded = false }) {
         }}
         onStatusChange={handleQuickStatusChange}
         onCounsellorChange={handleQuickCounsellorChange}
+        onAcademicChange={handleQuickAcademicChange}
         onAddFollowUp={handleLogInteraction}
         onAddNote={(leadId, noteText) => {
           addNote(leadId, noteText, currentRole.name);

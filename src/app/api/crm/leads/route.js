@@ -99,8 +99,8 @@ export async function GET(request) {
     } else if (role === "Counsellor") {
       // Counselor: Strictly only leads assigned to their own bucket.
       // Absolutely no other counselors' leads or unassigned leads.
-      whereClause = "WHERE counsellor = ?";
-      params = [userName];
+      whereClause = "WHERE (counsellor = ? OR counsellor_id = ?)";
+      params = [userName, userId || 0];
     } else {
       return NextResponse.json({ success: false, error: "Forbidden role" }, { status: 403 });
     }

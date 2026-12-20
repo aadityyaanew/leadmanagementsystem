@@ -33,6 +33,18 @@ const UNANSWERED_SQL = `(
   cl.disposition LIKE '%Declined%'
 )`;
 
+const IS_DIALLED_SQL = `(cl.call_type = 'Phone Call' OR cl.call_type IS NULL OR cl.call_type = '')`;
+
+const NORM_CALL_NUMBER_SQL = `COALESCE(
+  NULLIF(RIGHT(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(TRIM(COALESCE(NULLIF(TRIM(cl.lead_phone), ''), '')), ' ', ''), '-', ''), '+', ''), '(', ''), ')', ''), 10), ''),
+  NULLIF(TRIM(cl.lead_id), '')
+)`;
+
+const NORM_LEAD_NUMBER_SQL = `COALESCE(
+  NULLIF(RIGHT(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(TRIM(COALESCE(l.mobile, '')), ' ', ''), '-', ''), '+', ''), '(', ''), ')', ''), 10), ''),
+  l.id
+)`;
+
 export async function GET(request) {
   try {
     await initDatabase();
@@ -305,7 +317,7 @@ export async function GET(request) {
     const [todayTotals] = await db.query(
       `SELECT 
          COUNT(*) AS total_today,
-         COUNT(DISTINCT COALESCE(NULLIF(TRIM(cl.lead_id), ''), NULLIF(TRIM(cl.lead_phone), ''))) AS unique_today,
+         COUNT(DISTINCT CASE WHEN ${IS_DIALLED_SQL} THEN ${NORM_CALL_NUMBER_SQL} END) AS unique_today,
          SUM(CASE WHEN cl.call_type = 'Phone Call' THEN 1 ELSE 0 END) AS phone_today,
          SUM(CASE WHEN cl.call_type = 'Email Follow-up' THEN 1 ELSE 0 END) AS email_today,
          SUM(CASE WHEN ${CONNECTED_SQL} THEN 1 ELSE 0 END) AS connected_today,
@@ -321,7 +333,7 @@ export async function GET(request) {
     const [weekTotals] = await db.query(
       `SELECT 
          COUNT(*) AS total_week,
-         COUNT(DISTINCT COALESCE(NULLIF(TRIM(cl.lead_id), ''), NULLIF(TRIM(cl.lead_phone), ''))) AS unique_week,
+         COUNT(DISTINCT CASE WHEN ${IS_DIALLED_SQL} THEN ${NORM_CALL_NUMBER_SQL} END) AS unique_week,
          SUM(CASE WHEN ${CONNECTED_SQL} THEN 1 ELSE 0 END) AS connected_week,
          SUM(CASE WHEN ${UNANSWERED_SQL} THEN 1 ELSE 0 END) AS unanswered_week,
          SUM(COALESCE(cl.duration, 0)) AS duration_week
@@ -335,7 +347,7 @@ export async function GET(request) {
     const [monthTotals] = await db.query(
       `SELECT 
          COUNT(*) AS total_month,
-         COUNT(DISTINCT COALESCE(NULLIF(TRIM(cl.lead_id), ''), NULLIF(TRIM(cl.lead_phone), ''))) AS unique_month,
+         COUNT(DISTINCT CASE WHEN ${IS_DIALLED_SQL} THEN ${NORM_CALL_NUMBER_SQL} END) AS unique_month,
          SUM(CASE WHEN ${CONNECTED_SQL} THEN 1 ELSE 0 END) AS connected_month,
          SUM(CASE WHEN ${UNANSWERED_SQL} THEN 1 ELSE 0 END) AS unanswered_month,
          SUM(COALESCE(cl.duration, 0)) AS duration_month
@@ -349,7 +361,7 @@ export async function GET(request) {
     const [thirtyDayTotals] = await db.query(
       `SELECT 
          COUNT(*) AS total_30d,
-         COUNT(DISTINCT COALESCE(NULLIF(TRIM(cl.lead_id), ''), NULLIF(TRIM(cl.lead_phone), ''))) AS unique_30d,
+         COUNT(DISTINCT CASE WHEN ${IS_DIALLED_SQL} THEN ${NORM_CALL_NUMBER_SQL} END) AS unique_30d,
          SUM(CASE WHEN ${CONNECTED_SQL} THEN 1 ELSE 0 END) AS connected_30d,
          SUM(CASE WHEN ${UNANSWERED_SQL} THEN 1 ELSE 0 END) AS unanswered_30d,
          SUM(COALESCE(cl.duration, 0)) AS duration_30d
@@ -402,17 +414,37 @@ export async function GET(request) {
 
     // F. Counsellor Breakdown (Daily, Weekly, Monthly performance per real registered counsellor)
     let counsellorStatsRows = [];
+    const counsellorLeadMap = new Map();
     if (assignedCounsellorNames.length > 0) {
       const ph = assignedCounsellorNames.map(() => "?").join(", ");
+
+      // Fetch assigned leads & unique numbers per counsellor from leads table
+      const [leadCountsRows] = await db.query(
+        `SELECT 
+           l.counsellor AS counsellor_name,
+           COUNT(*) AS assigned_leads,
+           COUNT(DISTINCT ${NORM_LEAD_NUMBER_SQL}) AS assigned_unique_numbers
+         FROM leads l
+         WHERE l.counsellor IN (${ph})
+         GROUP BY l.counsellor`,
+        assignedCounsellorNames
+      );
+      for (const lc of leadCountsRows) {
+        counsellorLeadMap.set(lc.counsellor_name, {
+          assigned_leads: Number(lc.assigned_leads) || 0,
+          assigned_unique_numbers: Number(lc.assigned_unique_numbers) || 0,
+        });
+      }
+
       const [rows] = await db.query(
         `SELECT 
            u.name AS counsellor_name,
            COUNT(cl.id) AS total_calls,
-           COUNT(DISTINCT COALESCE(NULLIF(TRIM(cl.lead_id), ''), NULLIF(TRIM(cl.lead_phone), ''))) AS unique_calls,
-           COUNT(DISTINCT CASE WHEN cl.id IS NOT NULL AND DATE(CONVERT_TZ(cl.created_at, '+00:00', '+05:30')) = DATE(CONVERT_TZ(NOW(), '+00:00', '+05:30')) THEN COALESCE(NULLIF(TRIM(cl.lead_id), ''), NULLIF(TRIM(cl.lead_phone), '')) END) AS today_unique_calls,
-           COUNT(DISTINCT CASE WHEN cl.id IS NOT NULL AND DATE(CONVERT_TZ(cl.created_at, '+00:00', '+05:30')) >= DATE_SUB(DATE(CONVERT_TZ(NOW(), '+00:00', '+05:30')), INTERVAL 6 DAY) THEN COALESCE(NULLIF(TRIM(cl.lead_id), ''), NULLIF(TRIM(cl.lead_phone), '')) END) AS week_unique_calls,
-           COUNT(DISTINCT CASE WHEN cl.id IS NOT NULL AND DATE_FORMAT(CONVERT_TZ(cl.created_at, '+00:00', '+05:30'), '%Y-%m') = DATE_FORMAT(CONVERT_TZ(NOW(), '+00:00', '+05:30'), '%Y-%m') THEN COALESCE(NULLIF(TRIM(cl.lead_id), ''), NULLIF(TRIM(cl.lead_phone), '')) END) AS month_unique_calls,
-           COUNT(DISTINCT CASE WHEN cl.id IS NOT NULL AND DATE(CONVERT_TZ(cl.created_at, '+00:00', '+05:30')) >= DATE_SUB(DATE(CONVERT_TZ(NOW(), '+00:00', '+05:30')), INTERVAL 29 DAY) THEN COALESCE(NULLIF(TRIM(cl.lead_id), ''), NULLIF(TRIM(cl.lead_phone), '')) END) AS thirty_day_unique_calls,
+           COUNT(DISTINCT CASE WHEN cl.id IS NOT NULL AND ${IS_DIALLED_SQL} THEN ${NORM_CALL_NUMBER_SQL} END) AS unique_calls,
+           COUNT(DISTINCT CASE WHEN cl.id IS NOT NULL AND ${IS_DIALLED_SQL} AND DATE(CONVERT_TZ(cl.created_at, '+00:00', '+05:30')) = DATE(CONVERT_TZ(NOW(), '+00:00', '+05:30')) THEN ${NORM_CALL_NUMBER_SQL} END) AS today_unique_calls,
+           COUNT(DISTINCT CASE WHEN cl.id IS NOT NULL AND ${IS_DIALLED_SQL} AND DATE(CONVERT_TZ(cl.created_at, '+00:00', '+05:30')) >= DATE_SUB(DATE(CONVERT_TZ(NOW(), '+00:00', '+05:30')), INTERVAL 6 DAY) THEN ${NORM_CALL_NUMBER_SQL} END) AS week_unique_calls,
+           COUNT(DISTINCT CASE WHEN cl.id IS NOT NULL AND ${IS_DIALLED_SQL} AND DATE_FORMAT(CONVERT_TZ(cl.created_at, '+00:00', '+05:30'), '%Y-%m') = DATE_FORMAT(CONVERT_TZ(NOW(), '+00:00', '+05:30'), '%Y-%m') THEN ${NORM_CALL_NUMBER_SQL} END) AS month_unique_calls,
+           COUNT(DISTINCT CASE WHEN cl.id IS NOT NULL AND ${IS_DIALLED_SQL} AND DATE(CONVERT_TZ(cl.created_at, '+00:00', '+05:30')) >= DATE_SUB(DATE(CONVERT_TZ(NOW(), '+00:00', '+05:30')), INTERVAL 29 DAY) THEN ${NORM_CALL_NUMBER_SQL} END) AS thirty_day_unique_calls,
            SUM(CASE WHEN cl.id IS NOT NULL AND DATE(CONVERT_TZ(cl.created_at, '+00:00', '+05:30')) = DATE(CONVERT_TZ(NOW(), '+00:00', '+05:30')) THEN 1 ELSE 0 END) AS today_calls,
            SUM(CASE WHEN cl.id IS NOT NULL AND DATE(CONVERT_TZ(cl.created_at, '+00:00', '+05:30')) >= DATE_SUB(DATE(CONVERT_TZ(NOW(), '+00:00', '+05:30')), INTERVAL 6 DAY) THEN 1 ELSE 0 END) AS week_calls,
            SUM(CASE WHEN cl.id IS NOT NULL AND DATE_FORMAT(CONVERT_TZ(cl.created_at, '+00:00', '+05:30'), '%Y-%m') = DATE_FORMAT(CONVERT_TZ(NOW(), '+00:00', '+05:30'), '%Y-%m') THEN 1 ELSE 0 END) AS month_calls,
@@ -452,6 +484,71 @@ export async function GET(request) {
     // I. Active Counsellors Today count
     const activeCounsellorsToday = counsellorStatsRows.filter((c) => Number(c.today_calls) > 0).length;
 
+    // J. System Numbers Summary (Total leads & unique numbers in system vs dialled unique numbers, role-scoped)
+    let leadScopeConditions = [];
+    let leadScopeParams = [];
+    if (userRole === "Counsellor") {
+      leadScopeConditions.push("(l.counsellor = ? OR l.counsellor_id = ?)");
+      leadScopeParams.push(userName, userId || 0);
+    } else if (userRole === "UnitHead") {
+      const [unitRows] = await db.query(
+        "SELECT id, name FROM units WHERE head_user_id = ? OR id = ?",
+        [userId, userUnitId || 0]
+      );
+      const uIds = unitRows.map((u) => u.id);
+      const uNames = unitRows.map((u) => u.name);
+      const ors = [];
+      if (assignedCounsellorNames.length > 0) {
+        ors.push(`l.counsellor IN (${assignedCounsellorNames.map(() => "?").join(",")})`);
+        leadScopeParams.push(...assignedCounsellorNames);
+      }
+      if (uIds.length > 0) {
+        ors.push(`l.unit_id IN (${uIds.map(() => "?").join(",")})`);
+        leadScopeParams.push(...uIds);
+      }
+      if (uNames.length > 0) {
+        ors.push(`l.center IN (${uNames.map(() => "?").join(",")})`);
+        leadScopeParams.push(...uNames);
+      }
+      if (ors.length > 0) {
+        leadScopeConditions.push(`(${ors.join(" OR ")})`);
+      } else {
+        leadScopeConditions.push("1 = 0");
+      }
+    }
+
+    if (userRole !== "Counsellor" && requestedCounsellor && requestedCounsellor !== "ALL") {
+      leadScopeConditions.push("l.counsellor = ?");
+      leadScopeParams.push(requestedCounsellor);
+    }
+    if (userRole === "Admin" && requestedUnit && requestedUnit !== "ALL") {
+      leadScopeConditions.push("(l.unit_id = ? OR l.center = ? OR l.unit_id IN (SELECT id FROM units WHERE name = ?))");
+      leadScopeParams.push(requestedUnit, requestedUnit, requestedUnit);
+    }
+
+    const leadScopeWhere = leadScopeConditions.length > 0 ? `WHERE ${leadScopeConditions.join(" AND ")}` : "";
+    const [systemLeadsRows] = await db.query(
+      `SELECT 
+         COUNT(*) AS total_leads,
+         COUNT(DISTINCT ${NORM_LEAD_NUMBER_SQL}) AS total_unique_numbers
+       FROM leads l
+       ${leadScopeWhere}`,
+      leadScopeParams
+    );
+
+    const [allTimeDialledRows] = await db.query(
+      `SELECT 
+         COUNT(DISTINCT CASE WHEN ${IS_DIALLED_SQL} THEN ${NORM_CALL_NUMBER_SQL} END) AS total_dialled_unique_numbers
+       FROM call_logs cl
+       ${roleScopedWhere}`,
+      roleParams
+    );
+
+    const totalLeadsInSystem = Number(systemLeadsRows[0]?.total_leads) || 0;
+    const totalUniqueNumbersInSystem = Number(systemLeadsRows[0]?.total_unique_numbers) || 0;
+    const totalDialledUniqueNumbers = Number(allTimeDialledRows[0]?.total_dialled_unique_numbers) || 0;
+    const remainingToDial = Math.max(0, totalUniqueNumbersInSystem - totalDialledUniqueNumbers);
+
     return NextResponse.json({
       success: true,
       role: userRole,
@@ -460,6 +557,12 @@ export async function GET(request) {
         name: userName,
         role: userRole,
         unit_id: userUnitId,
+      },
+      systemNumbersSummary: {
+        total_leads: totalLeadsInSystem,
+        total_unique_numbers: totalUniqueNumbersInSystem,
+        total_dialled_unique_numbers: totalDialledUniqueNumbers,
+        remaining_to_dial: remainingToDial,
       },
       todaySummary: {
         total_today: Number(todayTotals[0]?.total_today) || 0,
@@ -492,23 +595,33 @@ export async function GET(request) {
         unanswered_30d: Number(thirtyDayTotals[0]?.unanswered_30d) || 0,
         duration_30d: Number(thirtyDayTotals[0]?.duration_30d) || 0,
       },
-      counsellorDailyStats: counsellorStatsRows.map((c) => ({
-        counsellor_name: c.counsellor_name,
-        total_calls: Number(c.total_calls) || 0,
-        unique_calls: Number(c.unique_calls) || 0,
-        today_calls: Number(c.today_calls) || 0,
-        today_unique_calls: Number(c.today_unique_calls) || 0,
-        week_calls: Number(c.week_calls) || 0,
-        week_unique_calls: Number(c.week_unique_calls) || 0,
-        month_calls: Number(c.month_calls) || 0,
-        month_unique_calls: Number(c.month_unique_calls) || 0,
-        thirty_day_calls: Number(c.thirty_day_calls) || 0,
-        thirty_day_unique_calls: Number(c.thirty_day_unique_calls) || 0,
-        connected_calls: Number(c.connected_calls) || 0,
-        missed_busy: Number(c.unanswered_calls) || 0,
-        total_duration: Number(c.total_duration) || 0,
-        last_call_at: c.last_call_at,
-      })),
+      counsellorDailyStats: counsellorStatsRows.map((c) => {
+        const leadCounts = counsellorLeadMap.get(c.counsellor_name) || {
+          assigned_leads: 0,
+          assigned_unique_numbers: 0,
+        };
+        const uniqueCalls = Number(c.unique_calls) || 0;
+        return {
+          counsellor_name: c.counsellor_name,
+          assigned_leads: leadCounts.assigned_leads,
+          assigned_unique_numbers: leadCounts.assigned_unique_numbers,
+          remaining_numbers: Math.max(0, leadCounts.assigned_unique_numbers - uniqueCalls),
+          total_calls: Number(c.total_calls) || 0,
+          unique_calls: uniqueCalls,
+          today_calls: Number(c.today_calls) || 0,
+          today_unique_calls: Number(c.today_unique_calls) || 0,
+          week_calls: Number(c.week_calls) || 0,
+          week_unique_calls: Number(c.week_unique_calls) || 0,
+          month_calls: Number(c.month_calls) || 0,
+          month_unique_calls: Number(c.month_unique_calls) || 0,
+          thirty_day_calls: Number(c.thirty_day_calls) || 0,
+          thirty_day_unique_calls: Number(c.thirty_day_unique_calls) || 0,
+          connected_calls: Number(c.connected_calls) || 0,
+          missed_busy: Number(c.unanswered_calls) || 0,
+          total_duration: Number(c.total_duration) || 0,
+          last_call_at: c.last_call_at,
+        };
+      }),
       dateWiseStats: dateWiseRows.map((r) => ({
         call_date: r.call_date,
         total_calls: Number(r.total_calls) || 0,

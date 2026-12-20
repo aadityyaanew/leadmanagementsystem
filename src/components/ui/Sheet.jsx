@@ -42,7 +42,7 @@ export function SheetHeader({ className, children, onClose, ...props }) {
   return (
     <div
       className={cn(
-        "flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50/70",
+        "flex items-center justify-between px-4 py-3 sm:px-6 sm:py-4 border-b border-slate-100 bg-slate-50/70",
         className
       )}
       {...props}
@@ -83,7 +83,7 @@ export function SheetDescription({ className, ...props }) {
 export function SheetContent({ className, ...props }) {
   return (
     <div
-      className={cn("flex-1 overflow-y-auto px-6 py-5 text-slate-900 bg-white", className)}
+      className={cn("flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5 text-slate-900 bg-white", className)}
       {...props}
     />
   );
@@ -93,7 +93,7 @@ export function SheetFooter({ className, ...props }) {
   return (
     <div
       className={cn(
-        "flex items-center justify-end gap-3 px-6 py-4 border-t border-slate-100 bg-slate-50/70",
+        "flex items-center justify-end gap-3 px-4 py-3 sm:px-6 sm:py-4 border-t border-slate-100 bg-slate-50/70",
         className
       )}
       {...props}

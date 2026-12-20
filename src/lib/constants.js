@@ -207,6 +207,9 @@ const currentYear = new Date().getFullYear();
 
 
 export const LEAD_SOURCES = [
+  "Meta Integration",
+  "Website Integration",
+  "Google Ads Integration",
   "CompareDegree.com Portal",
   "Google Search Ad",
   "Instagram Campaign",
@@ -215,4 +218,41 @@ export const LEAD_SOURCES = [
   "Walk-in Center Visit",
   "CompareDegree Webinar",
 ];
+
+/**
+ * Normalizes a lead source into a clear integration/channel label for audit trails.
+ */
+export function getSourceIntegrationLabel(source) {
+  const raw = String(source || "").trim();
+  if (!raw) return "Direct Entry";
+  const lower = raw.toLowerCase();
+  if (
+    lower.includes("meta") ||
+    lower.includes("facebook") ||
+    lower.includes("instagram") ||
+    lower === "fb" ||
+    lower === "ig"
+  ) {
+    return raw.toLowerCase().includes("integration") ? raw : `Meta Integration (${raw})`;
+  }
+  if (
+    lower.includes("google") ||
+    lower.includes("gads") ||
+    lower.includes("adwords") ||
+    lower.includes("youtube")
+  ) {
+    return raw.toLowerCase().includes("integration") ? raw : `Google Ads Integration (${raw})`;
+  }
+  if (
+    lower.includes("website") ||
+    lower.includes("portal") ||
+    lower.includes("webinar") ||
+    lower.includes("landing") ||
+    lower.includes("comparedegree") ||
+    lower.includes("organic")
+  ) {
+    return raw.toLowerCase().includes("integration") ? raw : `Website Integration (${raw})`;
+  }
+  return raw;
+}
 

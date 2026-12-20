@@ -97,6 +97,7 @@ export function ReportsView({ forcedRole = null }) {
     weekSummary: { total_week: 0, unique_week: 0, connected_week: 0, unanswered_week: 0, duration_week: 0 },
     monthSummary: { total_month: 0, unique_month: 0, connected_month: 0, unanswered_month: 0, duration_month: 0 },
     thirtyDaySummary: { total_30d: 0, unique_30d: 0, connected_30d: 0, unanswered_30d: 0, duration_30d: 0 },
+    systemNumbersSummary: { total_leads: 0, total_unique_numbers: 0, total_dialled_unique_numbers: 0, remaining_to_dial: 0 },
     counsellorDailyStats: [],
     dateWiseStats: [],
     logs: [],
@@ -503,6 +504,74 @@ export function ReportsView({ forcedRole = null }) {
         </div>
       </div>
 
+      {/* ── System Numbers & Dialled Unique Numbers Coverage ─────────────── */}
+      {(() => {
+        const sys = data.systemNumbersSummary || {};
+        const totalUniqueSys = sys.total_unique_numbers || 0;
+        const totalLeadsSys = sys.total_leads || 0;
+        const dialledUnique = sys.total_dialled_unique_numbers || 0;
+        const remaining = sys.remaining_to_dial ?? Math.max(0, totalUniqueSys - dialledUnique);
+        const coveragePct = totalUniqueSys > 0 ? Math.min(100, Math.round((dialledUnique / totalUniqueSys) * 100)) : 0;
+
+        return (
+          <div className="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-2xs">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 items-center">
+              <div className="rounded-xl bg-slate-50/90 border border-slate-200/80 p-3">
+                <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
+                  {isCounsellor ? "My Numbers in System" : isUnitHead ? "Unit Numbers in System" : "Total Numbers in System"}
+                </p>
+                <p className="text-xl sm:text-2xl font-bold text-slate-900 mt-0.5">
+                  {totalUniqueSys}
+                </p>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  {totalLeadsSys} total lead records
+                </p>
+              </div>
+
+              <div className="rounded-xl bg-blue-50/70 border border-blue-200/80 p-3">
+                <p className="text-[11px] font-semibold text-blue-700 uppercase tracking-wide">
+                  Unique Numbers Dialled
+                </p>
+                <p className="text-xl sm:text-2xl font-bold text-blue-900 mt-0.5">
+                  {dialledUnique}
+                </p>
+                <p className="text-[11px] text-blue-700/80 mt-0.5">
+                  Distinct numbers called (all-time)
+                </p>
+              </div>
+
+              <div className="rounded-xl bg-amber-50/70 border border-amber-200/80 p-3">
+                <p className="text-[11px] font-semibold text-amber-800 uppercase tracking-wide">
+                  Pending / Not Dialled
+                </p>
+                <p className="text-xl sm:text-2xl font-bold text-amber-900 mt-0.5">
+                  {remaining}
+                </p>
+                <p className="text-[11px] text-amber-700 mt-0.5">
+                  Yet to be called
+                </p>
+              </div>
+
+              <div className="rounded-xl bg-emerald-50/60 border border-emerald-200/80 p-3">
+                <div className="flex items-center justify-between text-[11px] font-semibold text-emerald-800 uppercase tracking-wide">
+                  <span>Dial Coverage</span>
+                  <span>{coveragePct}%</span>
+                </div>
+                <div className="w-full h-2.5 bg-emerald-100 rounded-full overflow-hidden mt-2">
+                  <div
+                    className="h-full bg-emerald-600 rounded-full transition-all duration-300"
+                    style={{ width: `${coveragePct}%` }}
+                  />
+                </div>
+                <p className="text-[11px] text-emerald-700 mt-1.5">
+                  {dialledUnique} of {totalUniqueSys} reached
+                </p>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* ── Filters & View Tabs ─────────────────────────────────────────── */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs p-4 sm:p-5 space-y-3.5">
         {/* Row 1: View Tabs & Search */}
@@ -727,11 +796,13 @@ export function ReportsView({ forcedRole = null }) {
                     <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 text-xs font-semibold">
                       <tr>
                         <th className="px-4 py-3 text-left">Counsellor Name</th>
+                        <th className="px-4 py-3 text-center">System Numbers</th>
                         <th className="px-4 py-3 text-center">Calls Today</th>
-                        <th className="px-4 py-3 text-center">Unique Numbers (Today)</th>
+                        <th className="px-4 py-3 text-center">Unique Dialled (Today)</th>
                         <th className="px-4 py-3 text-center">Last 7 Days</th>
                         <th className="px-4 py-3 text-center">Last 30 Days</th>
-                        <th className="px-4 py-3 text-center">Total Unique Calls</th>
+                        <th className="px-4 py-3 text-center">Total Unique Dialled</th>
+                        <th className="px-4 py-3 text-center">Pending</th>
                         <th className="px-4 py-3 text-center">Connected</th>
                         <th className="px-4 py-3 text-center">Missed / Busy</th>
                         <th className="px-4 py-3 text-center">Success Rate</th>
@@ -765,6 +836,11 @@ export function ReportsView({ forcedRole = null }) {
                               </div>
                             </td>
                             <td className="px-4 py-3 text-center">
+                              <span className="inline-block px-2.5 py-0.5 font-bold rounded-full bg-slate-100 text-slate-800 text-xs">
+                                {c.assigned_unique_numbers ?? 0}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 text-center">
                               <span className="inline-block px-2.5 py-0.5 font-bold rounded-full bg-rose-50 text-[#8B1E1E] text-xs">
                                 {c.today_calls}
                               </span>
@@ -785,6 +861,11 @@ export function ReportsView({ forcedRole = null }) {
                             <td className="px-4 py-3 text-center">
                               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-bold bg-purple-50 text-purple-700 border border-purple-200 text-xs">
                                 {c.unique_calls || 0}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 text-center">
+                              <span className="inline-block px-2 py-0.5 font-semibold rounded-full bg-amber-50 text-amber-800 text-xs">
+                                {c.remaining_numbers ?? Math.max(0, (c.assigned_unique_numbers || 0) - (c.unique_calls || 0))}
                               </span>
                             </td>
                             <td className="px-4 py-3 text-center">

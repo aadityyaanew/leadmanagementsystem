@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { INITIAL_LEADS } from "@/data/initialLeads";
-import { USER_ROLES } from "@/lib/constants";
+import { USER_ROLES, getSourceIntegrationLabel } from "@/lib/constants";
 
 const ROLE_STORAGE_KEY = "crm_lms_current_role_v1";
 
@@ -12,6 +12,22 @@ function normalizePhone(phone = "") {
 
 function normalizeEmail(email = "") {
   return email.trim().toLowerCase();
+}
+
+function getSessionUser() {
+  try {
+    const raw = localStorage.getItem("crm_lms_user_v1");
+    if (raw) return JSON.parse(raw);
+  } catch {}
+  return null;
+}
+
+function getActorLabel(fallbackRole) {
+  const parsed = getSessionUser();
+  if (parsed?.name) {
+    return parsed.role ? `${parsed.name} (${parsed.role})` : parsed.name;
+  }
+  return fallbackRole?.name ? `${fallbackRole.name} (${fallbackRole.label || "User"})` : "System";
 }
 
 export function useLeads() {
@@ -164,9 +180,15 @@ export function useLeads() {
       }
 
       const newId = `LD-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+      const actor = getActorLabel(currentRole);
+      const sessionUser = getSessionUser();
+      const effectiveCounsellor =
+        leadData.counsellor ||
+        (currentRoleKey === "COUNSELLOR" ? sessionUser?.name || currentRole.name : "");
 
       const newLead = {
         ...leadData,
+        counsellor: effectiveCounsellor,
         id: newId,
         leadType: "Primary",
         duplicateOfId: null,
@@ -175,20 +197,23 @@ export function useLeads() {
         notes: leadData.notes || [],
         followUps: leadData.followUps || [],
         timeline: [
-          {
-            date: punchDate,
-            event: "Lead Punched",
-            detail: `Punched via ${leadData.source || "Direct Form"}`,
-          },
-          ...(leadData.counsellor
+          ...(effectiveCounsellor
             ? [
                 {
                   date: punchDate,
                   event: "Counsellor Assigned",
-                  detail: `Assigned to ${leadData.counsellor}`,
+                  detail: `Assigned to ${effectiveCounsellor}`,
+                  actor,
                 },
               ]
             : []),
+          {
+            date: punchDate,
+            event: "Lead Punched",
+            detail: `Captured via ${getSourceIntegrationLabel(leadData.source)}`,
+            actor,
+            source: getSourceIntegrationLabel(leadData.source),
+          },
         ],
       };
 
@@ -199,7 +224,7 @@ export function useLeads() {
 
       // API call to MySQL
       try {
-        await fetch("/api/leads", {
+        const res = await fetch("/api/leads", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -207,36 +232,115 @@ export function useLeads() {
             updatePrimaryId: null,
           }),
         });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.success && data.lead) {
+            setLeads((prev) =>
+              prev.map((item) => (item.id === newId ? data.lead : item))
+            );
+            return { lead: data.lead, duplicateInfo: dupCheck };
+          }
+        }
       } catch (err) {
         console.error("Error saving lead to MySQL:", err);
       }
 
       return { lead: newLead, duplicateInfo: dupCheck };
     },
-    [checkDuplicate]
+    [checkDuplicate, currentRole, currentRoleKey]
   );
 
   // Update existing lead (persists to MySQL)
   const updateLead = useCallback(
     async (id, updatedFields) => {
       const now = new Date().toISOString();
+      const actor = getActorLabel(currentRole);
       const currentLead = leadsRef.current.find((item) => item.id === id);
 
       const timelineEvents = [...(currentLead?.timeline || [])];
+      const newEvents = [];
+
       if (updatedFields.status && updatedFields.status !== currentLead?.status) {
-        timelineEvents.unshift({
+        newEvents.push({
           date: now,
           event: "Status Updated",
-          detail: `Changed from '${currentLead?.status}' to '${updatedFields.status}'`,
+          detail: `Changed from '${currentLead?.status || "None"}' to '${updatedFields.status}'`,
+          actor,
         });
       }
       if (updatedFields.counsellor && updatedFields.counsellor !== currentLead?.counsellor) {
-        timelineEvents.unshift({
+        newEvents.push({
           date: now,
-          event: "Counsellor Reassigned",
-          detail: `Reassigned from '${currentLead?.counsellor || "Unassigned"}' to '${updatedFields.counsellor}'`,
+          event: "Lead Transferred (Counsellor)",
+          detail: `Transferred from '${currentLead?.counsellor || "Unassigned"}' to '${updatedFields.counsellor}'`,
+          actor,
         });
       }
+      if (updatedFields.center && updatedFields.center !== currentLead?.center) {
+        newEvents.push({
+          date: now,
+          event: "Unit Transferred",
+          detail: `Transferred from '${currentLead?.center || "Unassigned"}' to '${updatedFields.center}'`,
+          actor,
+        });
+      }
+      if (
+        (updatedFields.college && updatedFields.college !== currentLead?.college) ||
+        (updatedFields.course && updatedFields.course !== currentLead?.course)
+      ) {
+        const changes = [];
+        if (updatedFields.college && updatedFields.college !== currentLead?.college) {
+          changes.push(`College: '${currentLead?.college || "None"}' -> '${updatedFields.college}'`);
+        }
+        if (updatedFields.course && updatedFields.course !== currentLead?.course) {
+          changes.push(`Course: '${currentLead?.course || "None"}' -> '${updatedFields.course}'`);
+        }
+        newEvents.push({
+          date: now,
+          event: "Preferred College / Course Updated",
+          detail: changes.join(" • "),
+          actor,
+        });
+      }
+
+      if (updatedFields.source && updatedFields.source !== currentLead?.source) {
+        const nextSourceLabel = getSourceIntegrationLabel(updatedFields.source);
+        newEvents.push({
+          date: now,
+          event: "Lead Source Updated",
+          detail: `Source changed from '${currentLead?.source || "None"}' to '${nextSourceLabel}'`,
+          actor,
+          source: nextSourceLabel,
+        });
+      }
+
+      const trackedOtherFields = [
+        { key: "name", label: "Name" },
+        { key: "mobile", label: "Mobile" },
+        { key: "email", label: "Email" },
+        { key: "city", label: "City" },
+        { key: "score", label: "Score" },
+        { key: "leadType", label: "Lead Type" },
+      ];
+      const otherChanges = [];
+      for (const { key, label } of trackedOtherFields) {
+        if (
+          updatedFields[key] !== undefined &&
+          String(updatedFields[key] ?? "") !== String(currentLead?.[key] ?? "")
+        ) {
+          otherChanges.push(`${label}: '${currentLead?.[key] || "Empty"}' -> '${updatedFields[key]}'`);
+        }
+      }
+      if (otherChanges.length > 0) {
+        newEvents.push({
+          date: now,
+          event: "Lead Details Edited",
+          detail: otherChanges.join(" • "),
+          actor,
+        });
+      }
+
+      timelineEvents.unshift(...newEvents);
 
       const mergedLead = currentLead
         ? { ...currentLead, ...updatedFields, timeline: timelineEvents }
@@ -258,7 +362,7 @@ export function useLeads() {
         console.error("Error updating lead in MySQL:", err);
       }
     },
-    []
+    [currentRole]
   );
 
   // Quick update status
@@ -289,6 +393,7 @@ export function useLeads() {
   const addFollowUp = useCallback(
     async (leadId, followUpData) => {
       const now = new Date().toISOString();
+      const actor = getActorLabel(currentRole);
       const newFollowUp = {
         id: "fu-" + Date.now(),
         date: now,
@@ -296,12 +401,25 @@ export function useLeads() {
       };
 
       const currentLead = leadsRef.current.find((lead) => lead.id === leadId);
-      const updatedTimeline = [
+      const newEvents = [
         {
           date: now,
-          event: "Follow-up Logged",
+          event: followUpData.disposition ? "Call / Record Punched" : "Follow-up Logged",
           detail: `${followUpData.mode || "Call"}: ${followUpData.outcome || "Follow-up completed"}`,
+          actor,
         },
+      ];
+      if (followUpData.updateStatusTo && followUpData.updateStatusTo !== currentLead?.status) {
+        newEvents.unshift({
+          date: now,
+          event: "Status Updated",
+          detail: `Changed from '${currentLead?.status || "None"}' to '${followUpData.updateStatusTo}'`,
+          actor,
+        });
+      }
+
+      const updatedTimeline = [
+        ...newEvents,
         ...(currentLead?.timeline || []),
       ];
 
@@ -343,7 +461,7 @@ export function useLeads() {
         console.error("Error saving follow-up to MySQL:", err);
       }
     },
-    []
+    [currentRole]
   );
 
   // Add internal note (persists to MySQL)
@@ -357,12 +475,14 @@ export function useLeads() {
         text: noteText,
       };
 
+      const actor = getActorLabel(currentRole);
       const currentLead = leadsRef.current.find((lead) => lead.id === leadId);
       const updatedTimeline = [
         {
           date: now,
           event: "Note Added",
-          detail: `Note by ${newNote.author}`,
+          detail: noteText,
+          actor,
         },
         ...(currentLead?.timeline || []),
       ];
@@ -395,13 +515,14 @@ export function useLeads() {
         console.error("Error saving note to MySQL:", err);
       }
     },
-    [currentRole.name]
+    [currentRole]
   );
 
   // Bulk status update (persists to MySQL)
   const bulkUpdateStatus = useCallback(
     async (leadIds, newStatus) => {
       const now = new Date().toISOString();
+      const actor = getActorLabel(currentRole);
       setLeads((prev) => {
         return prev.map((lead) => {
           if (!leadIds.includes(lead.id)) return lead;
@@ -412,7 +533,8 @@ export function useLeads() {
               {
                 date: now,
                 event: "Bulk Status Updated",
-                detail: `Updated to ${newStatus} via bulk action`,
+                detail: `Changed from '${lead.status}' to '${newStatus}' via bulk action`,
+                actor,
               },
               ...(lead.timeline || []),
             ],
@@ -434,13 +556,14 @@ export function useLeads() {
         console.error("Error bulk updating status in MySQL:", err);
       }
     },
-    []
+    [currentRole]
   );
 
   // Bulk assign counsellor (persists to MySQL)
   const bulkAssignCounsellor = useCallback(
     async (leadIds, counsellorName) => {
       const now = new Date().toISOString();
+      const actor = getActorLabel(currentRole);
       setLeads((prev) => {
         return prev.map((lead) => {
           if (!leadIds.includes(lead.id)) return lead;
@@ -450,8 +573,9 @@ export function useLeads() {
             timeline: [
               {
                 date: now,
-                event: "Bulk Counsellor Assigned",
-                detail: `Assigned to ${counsellorName} via bulk action`,
+                event: "Lead Transferred (Bulk)",
+                detail: `Transferred from '${lead.counsellor || "Unassigned"}' to '${counsellorName}' via bulk action`,
+                actor,
               },
               ...(lead.timeline || []),
             ],
@@ -473,7 +597,7 @@ export function useLeads() {
         console.error("Error bulk assigning counsellor in MySQL:", err);
       }
     },
-    []
+    [currentRole]
   );
 
   // Bulk delete leads (persists to MySQL)
@@ -511,9 +635,21 @@ export function useLeads() {
     if (currentRole.permissions.viewAllLeads) {
       return leads;
     }
-    // For Counsellor role: strictly leads assigned to their own bucket only
+    // For Counsellor role: strictly leads assigned to the logged-in counsellor's own bucket
     if (currentRoleKey === "COUNSELLOR") {
-      return leads.filter((l) => l.counsellor === currentRole.name);
+      const sessionUser = getSessionUser();
+      const activeCounsellorName = (sessionUser?.name || currentRole.name || "").trim().toLowerCase();
+      const activeCounsellorId = sessionUser?.id;
+      return leads.filter((l) => {
+        const matchesName =
+          activeCounsellorName &&
+          (l.counsellor || "").trim().toLowerCase() === activeCounsellorName;
+        const matchesId =
+          activeCounsellorId &&
+          l.counsellor_id &&
+          Number(l.counsellor_id) === Number(activeCounsellorId);
+        return matchesName || matchesId;
+      });
     }
     // For Unit Head: backend already scopes to unit mapped counsellors + unassigned leads
     return leads;

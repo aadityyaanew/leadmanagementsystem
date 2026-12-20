@@ -89,7 +89,7 @@ export function MetricCards({ metrics, activePresetFilter, onSelectPresetFilter 
   ];
 
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6 mb-6">
+    <div className="grid grid-cols-2 gap-2.5 sm:gap-3 sm:grid-cols-3 lg:grid-cols-6 mb-4 sm:mb-6">
       {cards.map((card) => {
         const Icon = card.icon;
         const isSelected =
@@ -102,7 +102,7 @@ export function MetricCards({ metrics, activePresetFilter, onSelectPresetFilter 
             key={card.id}
             onClick={() => onSelectPresetFilter?.(card.id)}
             className={cn(
-              "group relative flex flex-col justify-between rounded-xl border bg-white p-4 shadow-xs transition-all duration-200 cursor-pointer hover:shadow-md",
+              "group relative flex flex-col justify-between rounded-xl border bg-white p-3 sm:p-4 shadow-xs transition-all duration-200 cursor-pointer hover:shadow-md active:scale-[0.99]",
               isSelected
                 ? "border-[#8B1E1E] ring-2 ring-[#8B1E1E]/20 shadow-[#8B1E1E]/5 bg-rose-50/20"
                 : "border-slate-200/90",

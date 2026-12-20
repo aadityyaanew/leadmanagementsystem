@@ -90,8 +90,153 @@ export function LeadsTable({
 
   return (
     <div className="rounded-2xl border border-slate-200/90 bg-white shadow-xs overflow-hidden flex flex-col">
-      {/* Table Scrollable Container */}
-      <div className="overflow-x-auto w-full">
+      {/* Mobile Numbered Leads View */}
+      <div className="md:hidden">
+        {paginatedLeads.length === 0 ? (
+          <div className="py-12 px-4 text-center text-slate-500">
+            <div className="flex flex-col items-center justify-center max-w-sm mx-auto">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-[#8B1E1E] mb-3">
+                <GraduationCap className="h-6 w-6" />
+              </div>
+              <h3 className="text-sm font-semibold text-slate-800">
+                No matching leads found
+              </h3>
+              <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                Try adjusting search query or clearing active filters to see all student records.
+              </p>
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="flex items-center justify-between px-3.5 py-2.5 bg-slate-50/80 border-b border-slate-200 text-xs font-semibold text-slate-600">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={isAllSelected}
+                  ref={(input) => {
+                    if (input) input.indeterminate = isSomeSelected;
+                  }}
+                  onChange={() => onToggleSelectAll(allPageIds)}
+                  className="h-4 w-4 rounded border-slate-300 text-[#8B1E1E] focus:ring-[#8B1E1E] cursor-pointer"
+                  aria-label="Select all on current view"
+                />
+                <span>
+                  Leads #{startIndex}–#{endIndex} of {leads.length}
+                </span>
+              </label>
+              <span className="text-[11px] font-medium text-slate-400">
+                Tap lead for audit trail
+              </span>
+            </div>
+
+            <div className="divide-y divide-slate-100">
+              {paginatedLeads.map((lead, idx) => {
+                const rowNumber = (currentPage - 1) * pageSize + idx + 1;
+                const isSelected = selectedIds.includes(lead.id);
+                const statusMeta = getLeadStatus(lead.status);
+                const isDuplicate = lead.leadType === "Duplicate";
+
+                return (
+                  <div
+                    key={lead.id}
+                    onClick={() => onViewLead(lead)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        onViewLead(lead);
+                      }
+                    }}
+                    className={cn(
+                      "flex items-center gap-3 px-3.5 py-3 active:bg-slate-100/80 transition-colors cursor-pointer",
+                      isSelected && "bg-rose-50/40"
+                    )}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      onClick={(e) => e.stopPropagation()}
+                      onChange={() => onToggleSelectRow(lead.id)}
+                      className="h-4 w-4 shrink-0 rounded border-slate-300 text-[#8B1E1E] focus:ring-[#8B1E1E] cursor-pointer"
+                      aria-label={`Select ${lead.name}`}
+                    />
+
+                    {/* Lead Sequential Number Badge */}
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-[#8B1E1E] border border-rose-200 font-bold text-xs font-mono">
+                      {rowNumber}
+                    </div>
+
+                    {/* Lead Main Info */}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-semibold text-sm text-slate-900 truncate">
+                          {lead.name}
+                        </span>
+                        {isDuplicate && (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 shrink-0">
+                            <Copy className="h-2.5 w-2.5" />
+                            Dup
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2 mt-0.5 text-xs">
+                        <span className="font-mono font-semibold text-slate-800">
+                          {lead.mobile}
+                        </span>
+                        <span className="text-slate-300">•</span>
+                        <span className="text-[11px] text-slate-500 truncate">
+                          {formatRelativeTime(lead.punchDate)}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                        <span
+                          className={cn(
+                            "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border",
+                            statusMeta.bg,
+                            statusMeta.color,
+                            statusMeta.border
+                          )}
+                        >
+                          <span className={cn("h-1.5 w-1.5 rounded-full", statusMeta.dot)} />
+                          {lead.status}
+                        </span>
+                        {lead.course && (
+                          <span className="text-[11px] text-slate-500 truncate max-w-[140px]">
+                            {lead.course}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Quick Call + Open Audit Trail */}
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onQuickContact(lead, "call");
+                        }}
+                        className="p-2 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors"
+                        aria-label={`Call ${lead.name}`}
+                        title="Call candidate"
+                      >
+                        <Phone className="h-4 w-4" />
+                      </button>
+                      <ChevronRight className="h-4 w-4 text-slate-400" />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* Desktop Table Scrollable Container */}
+      <div className="hidden md:block overflow-x-auto w-full">
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="border-b border-slate-200 bg-slate-50/80 text-slate-700 text-xs font-semibold tracking-wide uppercase">
@@ -536,8 +681,8 @@ export function LeadsTable({
 
       {/* Pagination Footer */}
       {leads.length > 0 && (
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-slate-200 px-4 py-3 bg-slate-50/70 text-xs text-slate-600">
-          <div className="flex items-center gap-3">
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-slate-200 px-3.5 sm:px-4 py-3 bg-slate-50/70 text-xs text-slate-600">
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 sm:gap-3">
             <span>
               Showing <strong className="font-semibold text-slate-900">{startIndex}</strong> to{" "}
               <strong className="font-semibold text-slate-900">{endIndex}</strong> of{" "}
@@ -545,12 +690,12 @@ export function LeadsTable({
             </span>
 
             {/* Page Size Selector */}
-            <div className="flex items-center gap-1.5 ml-2 border-l border-slate-200 pl-3">
+            <div className="flex items-center gap-1.5 sm:ml-2 sm:border-l sm:border-slate-200 sm:pl-3">
               <span>Per page:</span>
               <select
                 value={pageSize}
                 onChange={(e) => onPageSizeChange(Number(e.target.value))}
-                className="h-7 rounded border border-slate-300 bg-white px-1.5 text-xs text-slate-800"
+                className="h-8 sm:h-7 rounded border border-slate-300 bg-white px-2 sm:px-1.5 text-xs text-slate-800"
               >
                 <option value={10}>10</option>
                 <option value={25}>25</option>
@@ -561,19 +706,19 @@ export function LeadsTable({
           </div>
 
           {/* Page Buttons */}
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-end">
             <Button
               variant="outline"
               size="sm"
               disabled={currentPage <= 1}
               onClick={() => onPageChange(currentPage - 1)}
-              className="h-7 px-2 text-xs"
+              className="h-8 sm:h-7 px-3 sm:px-2 text-xs"
             >
               <ChevronLeft className="h-3.5 w-3.5 mr-1" />
               Previous
             </Button>
 
-            <span className="px-2 font-medium">
+            <span className="px-2 font-medium whitespace-nowrap">
               Page {currentPage} of {totalPages}
             </span>
 
@@ -582,7 +727,7 @@ export function LeadsTable({
               size="sm"
               disabled={currentPage >= totalPages}
               onClick={() => onPageChange(currentPage + 1)}
-              className="h-7 px-2 text-xs"
+              className="h-8 sm:h-7 px-3 sm:px-2 text-xs"
             >
               Next
               <ChevronRight className="h-3.5 w-3.5 ml-1" />

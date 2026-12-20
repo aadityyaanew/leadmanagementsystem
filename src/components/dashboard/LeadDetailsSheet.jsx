@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useSyncExternalStore } from "react";
 import { useLeads } from "@/hooks/useLeads";
 import {
   Phone,
@@ -15,13 +15,29 @@ import {
   ExternalLink,
   AlertTriangle,
   Activity,
+  GraduationCap,
+  Check,
 } from "lucide-react";
 import { Sheet, SheetHeader, SheetTitle, SheetDescription, SheetContent, SheetFooter } from "@/components/ui/Sheet";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { LEAD_STATUSES, COUNSELLORS, getLeadStatus } from "@/lib/constants";
+import { LEAD_STATUSES, COUNSELLORS, COLLEGES, COURSES, getLeadStatus, getSourceIntegrationLabel } from "@/lib/constants";
 import { formatDate, formatRelativeTime, getInitials, cn } from "@/lib/utils";
+
+function subscribeMobileMedia(callback) {
+  const mq = window.matchMedia("(max-width: 767px)");
+  mq.addEventListener("change", callback);
+  return () => mq.removeEventListener("change", callback);
+}
+
+function getIsMobileSnapshot() {
+  return window.matchMedia("(max-width: 767px)").matches;
+}
+
+function getIsMobileServerSnapshot() {
+  return false;
+}
 
 export function LeadDetailsSheet({
 
@@ -32,6 +48,7 @@ export function LeadDetailsSheet({
   onDeleteLead,
   onStatusChange,
   onCounsellorChange,
+  onAcademicChange,
   onAddFollowUp,
   onAddNote,
   onQuickContact,
@@ -41,15 +58,41 @@ export function LeadDetailsSheet({
   allLeads = [],
 }) {
   const { currentRoleKey } = useLeads();
-  const [activeTab, setActiveTab] = useState("overview");
+  const isMobile = useSyncExternalStore(
+    subscribeMobileMedia,
+    getIsMobileSnapshot,
+    getIsMobileServerSnapshot
+  );
+  const [tabSelection, setTabSelection] = useState({ leadId: null, tab: null });
+  const defaultTab = isMobile ? "timeline" : "overview";
+  const activeTab = tabSelection.leadId === lead?.id && tabSelection.tab ? tabSelection.tab : defaultTab;
+  const setActiveTab = (tab) => setTabSelection({ leadId: lead?.id || null, tab });
   const [counsellorOptions, setCounsellorOptions] = useState(COUNSELLORS);
+  const [collegeOptions, setCollegeOptions] = useState(COLLEGES);
+  const [courseOptions, setCourseOptions] = useState(COURSES);
+  const [rawColleges, setRawColleges] = useState([]);
+  const [rawCourses, setRawCourses] = useState([]);
 
   useEffect(() => {
     fetch("/api/crm/options")
       .then((res) => res.json())
       .then((data) => {
-        if (data.success && Array.isArray(data.counsellors) && data.counsellors.length > 0) {
-          setCounsellorOptions(data.counsellors);
+        if (data.success) {
+          if (Array.isArray(data.counsellors) && data.counsellors.length > 0) {
+            setCounsellorOptions(data.counsellors);
+          }
+          if (Array.isArray(data.colleges) && data.colleges.length > 0) {
+            setCollegeOptions(data.colleges);
+          }
+          if (Array.isArray(data.courses) && data.courses.length > 0) {
+            setCourseOptions(data.courses);
+          }
+          if (Array.isArray(data.rawColleges)) {
+            setRawColleges(data.rawColleges);
+          }
+          if (Array.isArray(data.rawCourses)) {
+            setRawCourses(data.rawCourses);
+          }
         }
       })
       .catch(() => {});
@@ -64,6 +107,62 @@ export function LeadDetailsSheet({
 
   // New note form state
   const [newNoteText, setNewNoteText] = useState("");
+
+  // Quick punch call status & lead record state (in Audit Trail tab)
+  const [punchCallStatus, setPunchCallStatus] = useState("Connected - Discussion Done");
+  const [punchLeadStatusOverride, setPunchLeadStatusOverride] = useState({
+    leadId: null,
+    baseStatus: null,
+    value: "",
+  });
+  const punchLeadStatus =
+    punchLeadStatusOverride.leadId === lead?.id &&
+    punchLeadStatusOverride.baseStatus === lead?.status
+      ? punchLeadStatusOverride.value
+      : lead?.status || "";
+  const setPunchLeadStatus = (value) =>
+    setPunchLeadStatusOverride({
+      leadId: lead?.id || null,
+      baseStatus: lead?.status || null,
+      value,
+    });
+  const [punchNextDate, setPunchNextDate] = useState("");
+  const [punchNotes, setPunchNotes] = useState("");
+
+  // Quick Preferred College & Course state (in Audit Trail tab)
+  const [punchCollegeOverride, setPunchCollegeOverride] = useState({
+    leadId: null,
+    baseCollege: null,
+    value: "",
+  });
+  const punchCollege =
+    punchCollegeOverride.leadId === lead?.id &&
+    punchCollegeOverride.baseCollege === lead?.college
+      ? punchCollegeOverride.value
+      : lead?.college || "";
+  const setPunchCollege = (value) =>
+    setPunchCollegeOverride({
+      leadId: lead?.id || null,
+      baseCollege: lead?.college || null,
+      value,
+    });
+
+  const [punchCourseOverride, setPunchCourseOverride] = useState({
+    leadId: null,
+    baseCourse: null,
+    value: "",
+  });
+  const punchCourse =
+    punchCourseOverride.leadId === lead?.id &&
+    punchCourseOverride.baseCourse === lead?.course
+      ? punchCourseOverride.value
+      : lead?.course || "";
+  const setPunchCourse = (value) =>
+    setPunchCourseOverride({
+      leadId: lead?.id || null,
+      baseCourse: lead?.course || null,
+      value,
+    });
 
   if (!lead) return null;
 
@@ -106,6 +205,68 @@ export function LeadDetailsSheet({
     setNewNoteText("");
   };
 
+  const handlePunchRecord = (e) => {
+    e.preventDefault();
+    const isDirectRecord = punchCallStatus === "Direct Lead Record Update";
+    const statusChanged = Boolean(punchLeadStatus && punchLeadStatus !== lead.status);
+    const academicChanged =
+      (punchCollege && punchCollege !== lead.college) ||
+      (punchCourse && punchCourse !== lead.course);
+    const trimmedNotes = punchNotes.trim();
+
+    if (academicChanged && onAcademicChange) {
+      onAcademicChange(lead.id, {
+        college: punchCollege || lead.college,
+        course: punchCourse || lead.course,
+      });
+    }
+
+    if (!trimmedNotes && !statusChanged && isDirectRecord) return;
+
+    const outcomeParts = [punchCallStatus];
+    if (statusChanged) {
+      outcomeParts.push(`Status -> ${punchLeadStatus}`);
+    }
+    if (trimmedNotes) {
+      outcomeParts.push(trimmedNotes);
+    }
+
+    onAddFollowUp(lead.id, {
+      counsellor: lead.counsellor,
+      mode: isDirectRecord ? "Lead Record Update" : "Phone Call",
+      disposition: punchCallStatus,
+      notes: trimmedNotes,
+      outcome: outcomeParts.join(" • "),
+      scheduledNext: punchNextDate || null,
+      updateStatusTo: statusChanged ? punchLeadStatus : undefined,
+    });
+
+    setPunchNotes("");
+    setPunchNextDate("");
+  };
+
+  const handleSaveAcademicOnly = () => {
+    if (!onAcademicChange) return;
+    if (punchCollege === lead.college && punchCourse === lead.course) return;
+    onAcademicChange(lead.id, {
+      college: punchCollege || lead.college,
+      course: punchCourse || lead.course,
+    });
+  };
+
+  const selectedCollegeObj = rawColleges.find((c) => c.name === punchCollege);
+  const filteredCourseNames =
+    selectedCollegeObj && rawCourses.length > 0
+      ? rawCourses
+          .filter((c) => Number(c.college_id) === Number(selectedCollegeObj.id))
+          .map((c) => c.name)
+      : [];
+  const availableCourses =
+    filteredCourseNames.length > 0 ? filteredCourseNames : courseOptions;
+  const isAcademicDirty =
+    (punchCollege && punchCollege !== lead.college) ||
+    (punchCourse && punchCourse !== lead.course);
+
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       {/* Header */}
@@ -129,8 +290,19 @@ export function LeadDetailsSheet({
                 )}
               </div>
               <SheetDescription className="font-mono">
-                ID: {lead.id} • Punched on {formatDate(lead.punchDate)} ({formatRelativeTime(lead.punchDate)})
+                ID: {lead.id} • <span className="text-slate-700 font-semibold">{lead.mobile}</span> • {formatRelativeTime(lead.punchDate)}
               </SheetDescription>
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                <span className={cn("inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border", statusMeta.bg, statusMeta.color, statusMeta.border)}>
+                  <span className={cn("h-1.5 w-1.5 rounded-full", statusMeta.dot)} />
+                  {lead.status}
+                </span>
+                {lead.course && (
+                  <span className="text-[11px] text-slate-500 truncate max-w-[200px]">
+                    {lead.course}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -173,7 +345,7 @@ export function LeadDetailsSheet({
       </SheetHeader>
 
       {/* Tabs Bar */}
-      <div className="flex border-b border-slate-200 px-6 bg-slate-50/70 text-xs font-medium">
+      <div className="flex border-b border-slate-200 px-4 sm:px-6 bg-slate-50/70 text-xs font-medium overflow-x-auto whitespace-nowrap">
         <button
           onClick={() => setActiveTab("overview")}
           className={cn(
@@ -609,38 +781,238 @@ export function LeadDetailsSheet({
         {/* TIMELINE TAB */}
         {activeTab === "timeline" && (
           <div className="space-y-4">
-            <div>
-              <h3 className="text-sm font-semibold text-slate-900">
-                Activity Audit Trail
-              </h3>
-              <p className="text-xs text-slate-500">
-                Complete event log from punch date to current status
-              </p>
+            {/* Quick Preferred College & Course Card */}
+            <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <GraduationCap className="h-4 w-4 text-[#8B1E1E]" />
+                  <h3 className="text-xs font-semibold text-slate-900">
+                    Preferred College & Course
+                  </h3>
+                </div>
+                {isAcademicDirty && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={handleSaveAcademicOnly}
+                    className="h-7 px-2.5 text-[11px] font-semibold gap-1"
+                  >
+                    <Check className="h-3 w-3" />
+                    <span>Save</span>
+                  </Button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Preferred College
+                  </label>
+                  <select
+                    value={punchCollege}
+                    onChange={(e) => {
+                      const nextCol = e.target.value;
+                      setPunchCollege(nextCol);
+                      const nextColObj = rawColleges.find((c) => c.name === nextCol);
+                      if (nextColObj && rawCourses.length > 0) {
+                        const matching = rawCourses
+                          .filter((c) => Number(c.college_id) === Number(nextColObj.id))
+                          .map((c) => c.name);
+                        if (matching.length > 0 && !matching.includes(punchCourse)) {
+                          setPunchCourse(matching[0]);
+                        }
+                      }
+                    }}
+                    className="w-full h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#8B1E1E]"
+                  >
+                    {punchCollege && !collegeOptions.includes(punchCollege) && (
+                      <option value={punchCollege}>{punchCollege}</option>
+                    )}
+                    {collegeOptions.map((col) => (
+                      <option key={col} value={col}>
+                        {col}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Preferred Course
+                  </label>
+                  <select
+                    value={punchCourse}
+                    onChange={(e) => setPunchCourse(e.target.value)}
+                    className="w-full h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#8B1E1E]"
+                  >
+                    {punchCourse && !availableCourses.includes(punchCourse) && (
+                      <option value={punchCourse}>{punchCourse}</option>
+                    )}
+                    {availableCourses.map((crs) => (
+                      <option key={crs} value={crs}>
+                        {crs}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
             </div>
 
-            <div className="relative pl-6 space-y-5 before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200">
-              {lead.timeline?.map((item, idx) => (
-                <div key={idx} className="relative group">
-                  {/* Timeline Node Dot */}
-                  <div className="absolute -left-6 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-rose-100 ring-4 ring-white text-[#8B1E1E]">
-                    <Activity className="h-2.5 w-2.5" />
-                  </div>
-                  <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <h4 className="text-xs font-semibold text-slate-900">
-                        {item.event}
-                      </h4>
-                      <span className="text-[10px] text-slate-400 font-mono">
-                        {formatDate(item.date)}
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
-                      {item.detail}
-                    </p>
-                  </div>
+            {/* Punch Call Status & Lead Record Card */}
+            <form
+              onSubmit={handlePunchRecord}
+              className="rounded-xl border border-rose-200 bg-rose-50/35 p-3.5 sm:p-4 space-y-3"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-xs sm:text-sm font-semibold text-[#8B1E1E]">
+                    Punch Call Status & Lead Record
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Log call outcome, update lead status & save activity
+                  </p>
                 </div>
-              ))}
+                <a
+                  href={`tel:${lead.mobile}`}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors shrink-0"
+                >
+                  <Phone className="h-3.5 w-3.5" />
+                  <span>Dial</span>
+                </a>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Call Status / Disposition
+                  </label>
+                  <select
+                    value={punchCallStatus}
+                    onChange={(e) => setPunchCallStatus(e.target.value)}
+                    className="w-full h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#8B1E1E]"
+                  >
+                    <option value="Connected - Discussion Done">Connected - Discussion Done</option>
+                    <option value="Connected - Asked for Callback">Connected - Asked for Callback</option>
+                    <option value="Connected - Scheduled Campus Visit">Connected - Scheduled Campus Visit</option>
+                    <option value="Ringing - No Answer">Ringing - No Answer</option>
+                    <option value="Busy / Call Rejected">Busy / Call Rejected</option>
+                    <option value="Wrong Number / Invalid">Wrong Number / Invalid</option>
+                    <option value="Direct Lead Record Update">Direct Lead Record Update</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Lead Status
+                  </label>
+                  <select
+                    value={punchLeadStatus}
+                    onChange={(e) => setPunchLeadStatus(e.target.value)}
+                    className="w-full h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#8B1E1E]"
+                  >
+                    {Object.values(LEAD_STATUSES)
+                      .filter((s) => !(s.adminOnly && currentRoleKey === "COUNSELLOR"))
+                      .map((status) => (
+                        <option key={status.id} value={status.id}>
+                          {status.label}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Next Follow-up Date (Optional)
+                  </label>
+                  <Input
+                    type="date"
+                    value={punchNextDate}
+                    onChange={(e) => setPunchNextDate(e.target.value)}
+                    className="h-9 text-xs bg-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Call / Lead Record Remarks
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Fee discussed, callback tomorrow..."
+                    value={punchNotes}
+                    onChange={(e) => setPunchNotes(e.target.value)}
+                    className="w-full h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-[#8B1E1E]"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end pt-1">
+                <Button type="submit" size="sm" className="h-8 text-xs font-semibold gap-1.5">
+                  <Phone className="h-3.5 w-3.5" />
+                  <span>Punch Call & Record</span>
+                </Button>
+              </div>
+            </form>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900">
+                  Activity Audit Trail
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Complete event log from punch date to current status
+                </p>
+              </div>
+              {lead.source && (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-rose-50 text-[11px] font-semibold text-[#8B1E1E] border border-rose-200">
+                  Source: {getSourceIntegrationLabel(lead.source)}
+                </span>
+              )}
             </div>
+
+            {(!lead.timeline || lead.timeline.length === 0) ? (
+              <div className="text-center py-6 text-slate-400 text-xs">
+                No audit trail activity recorded yet. Punch a call or record above.
+              </div>
+            ) : (
+              <div className="relative pl-6 space-y-5 before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200">
+                {lead.timeline.map((item, idx) => (
+                  <div key={idx} className="relative group">
+                    {/* Timeline Node Dot */}
+                    <div className="absolute -left-6 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-rose-100 ring-4 ring-white text-[#8B1E1E]">
+                      <Activity className="h-2.5 w-2.5" />
+                    </div>
+                    <div>
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <h4 className="text-xs font-semibold text-slate-900">
+                            {item.event}
+                          </h4>
+                          {item.actor && (
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-slate-100 text-[10px] font-medium text-slate-600 border border-slate-200/80">
+                              {item.actor}
+                            </span>
+                          )}
+                          {item.source && (
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-rose-50 text-[10px] font-medium text-[#8B1E1E] border border-rose-200/80">
+                              {item.source}
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[10px] text-slate-400 font-mono">
+                          {formatDate(item.date)}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
+                        {item.detail}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 

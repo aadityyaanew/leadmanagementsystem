@@ -292,6 +292,11 @@ export async function PUT(request) {
     const userRole = session?.role;
     const userName = session?.name;
     const userId = session?.id;
+    const actorLabel = userName
+      ? userRole
+        ? `${userName} (${userRole})`
+        : userName
+      : "System";
 
     // A. Bulk update status
     if (body.action === "bulkUpdateStatus") {
@@ -326,10 +331,33 @@ export async function PUT(request) {
         }
       }
 
-      await db.query(
-        `UPDATE leads SET status = ? WHERE id IN (?)`,
-        [status, leadIds]
+      const [bulkStatusRows] = await db.query(
+        `SELECT id, status, timeline FROM leads WHERE id IN (?)`,
+        [leadIds]
       );
+      const nowIso = new Date().toISOString();
+      for (const row of bulkStatusRows) {
+        let timeline = [];
+        try {
+          timeline = typeof row.timeline === "string"
+            ? JSON.parse(row.timeline)
+            : Array.isArray(row.timeline)
+            ? row.timeline
+            : [];
+        } catch {
+          timeline = [];
+        }
+        timeline.unshift({
+          date: nowIso,
+          event: "Bulk Status Updated",
+          detail: `Changed from '${row.status || "None"}' to '${status}' via bulk action`,
+          actor: actorLabel,
+        });
+        await db.query(
+          `UPDATE leads SET status = ?, timeline = ? WHERE id = ?`,
+          [status, JSON.stringify(timeline), row.id]
+        );
+      }
       return NextResponse.json({ success: true });
     }
 
@@ -361,14 +389,38 @@ export async function PUT(request) {
       const counsellorId = uRows[0]?.id || null;
       const unitId = uRows[0]?.unit_id || null;
 
-      await db.query(
-        `UPDATE leads 
-         SET counsellor = ?, 
-             counsellor_id = COALESCE(?, counsellor_id), 
-             unit_id = COALESCE(?, unit_id) 
-         WHERE id IN (?)`,
-        [counsellor, counsellorId, unitId, leadIds]
+      const [bulkAssignRows] = await db.query(
+        `SELECT id, counsellor, timeline FROM leads WHERE id IN (?)`,
+        [leadIds]
       );
+      const nowIso = new Date().toISOString();
+      for (const row of bulkAssignRows) {
+        let timeline = [];
+        try {
+          timeline = typeof row.timeline === "string"
+            ? JSON.parse(row.timeline)
+            : Array.isArray(row.timeline)
+            ? row.timeline
+            : [];
+        } catch {
+          timeline = [];
+        }
+        timeline.unshift({
+          date: nowIso,
+          event: "Lead Transferred (Bulk)",
+          detail: `Transferred from '${row.counsellor || "Unassigned"}' to '${counsellor}' via bulk action`,
+          actor: actorLabel,
+        });
+        await db.query(
+          `UPDATE leads 
+           SET counsellor = ?, 
+               counsellor_id = COALESCE(?, counsellor_id), 
+               unit_id = COALESCE(?, unit_id),
+               timeline = ?
+           WHERE id = ?`,
+          [counsellor, counsellorId, unitId, JSON.stringify(timeline), row.id]
+        );
+      }
       return NextResponse.json({ success: true });
     }
 
