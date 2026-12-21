@@ -68,18 +68,19 @@ export async function POST(request) {
     await initDatabase();
     const db = getDbPool();
     const body = await request.json();
-    const { name, location, head_user_id, round_robin_enabled = 0, allowed_sources = [] } = body;
+    const { name, location, head_user_id, round_robin_enabled = 0, allow_lead_email = 0, allowed_sources = [] } = body;
 
     if (!name) {
       return NextResponse.json({ success: false, error: "Unit name is required" }, { status: 400 });
     }
 
     const rrVal = toRrBit(round_robin_enabled);
+    const emailVal = toRrBit(allow_lead_email);
     const sourcesJson = JSON.stringify(Array.isArray(allowed_sources) ? allowed_sources : []);
 
     const [result] = await db.query(
-      "INSERT INTO units (name, location, head_user_id, round_robin_enabled, allowed_sources) VALUES (?, ?, ?, ?, ?)",
-      [name, location || null, head_user_id || null, rrVal, sourcesJson]
+      "INSERT INTO units (name, location, head_user_id, round_robin_enabled, allow_lead_email, allowed_sources) VALUES (?, ?, ?, ?, ?, ?)",
+      [name, location || null, head_user_id || null, rrVal, emailVal, sourcesJson]
     );
     return NextResponse.json({ success: true, id: result.insertId });
   } catch (error) {
@@ -97,7 +98,7 @@ export async function PUT(request) {
     await initDatabase();
     const db = getDbPool();
     const body = await request.json();
-    const { id, name, location, head_user_id, is_active, round_robin_enabled, allowed_sources } = body;
+    const { id, name, location, head_user_id, is_active, round_robin_enabled, allow_lead_email, allowed_sources } = body;
 
     if (!id) {
       return NextResponse.json({ success: false, error: "id is required" }, { status: 400 });
@@ -114,6 +115,10 @@ export async function PUT(request) {
       const rrVal = toRrBit(round_robin_enabled);
       updates.push("round_robin_enabled = ?");
       values.push(rrVal);
+    }
+    if (allow_lead_email !== undefined) {
+      updates.push("allow_lead_email = ?");
+      values.push(toRrBit(allow_lead_email));
     }
     if (allowed_sources !== undefined) {
       updates.push("allowed_sources = ?");

@@ -56,7 +56,7 @@ function maskEmail(email = "") {
 
 export { maskEmail };
 
-export async function sendMail({ to, bcc, subject, html, text }) {
+export async function sendMail({ to, bcc, replyTo, subject, html, text }) {
   if (!to || !String(to).includes("@")) {
     return { skipped: true, reason: "missing_email" };
   }
@@ -68,6 +68,9 @@ export async function sendMail({ to, bcc, subject, html, text }) {
     text,
     html,
   };
+  if (replyTo && String(replyTo).includes("@")) {
+    payload.replyTo = String(replyTo).trim();
+  }
   if (Array.isArray(bcc) && bcc.length > 0) {
     payload.bcc = bcc;
   } else if (typeof bcc === "string" && bcc.includes("@")) {
@@ -75,6 +78,49 @@ export async function sendMail({ to, bcc, subject, html, text }) {
   }
   const info = await client.sendMail(payload);
   return { success: true, messageId: info.messageId };
+}
+
+/**
+ * Sends a direct counsellor-written email to a lead via the configured SMTP server.
+ */
+export async function sendLeadDirectEmail({
+  to,
+  replyTo,
+  subject,
+  message,
+  leadName,
+  senderName,
+  trackingPixelUrl,
+}) {
+  const safeMsgHtml = escapeHtml(message).replace(/\r?\n/g, "<br/>");
+
+  const signature = senderName
+    ? `<p style="margin:20px 0 0; padding-top:14px; border-top:1px solid #e2e8f0; font-size:13px; line-height:1.6; color:#475569;">
+         Regards,<br/>
+         <strong style="color:#0f172a;">${escapeHtml(senderName)}</strong><br/>
+         <span style="color:#8B1E1E; font-weight:600;">Compare Degree</span>
+       </p>`
+    : "";
+
+  const pixelHtml = trackingPixelUrl
+    ? `<img src="${escapeHtml(trackingPixelUrl)}" width="1" height="1" alt="" style="display:block;width:1px;height:1px;border:0;opacity:0;" />`
+    : "";
+
+  const html = wrapEmailLayout({
+    title: subject || "Message from Compare Degree",
+    subtitle: leadName ? `Hello ${leadName}` : "Academic Counselling Support",
+    bodyHtml: `<div style="font-size:14px; line-height:1.65; color:#1e293b;">${safeMsgHtml}</div>${signature}${pixelHtml}`,
+  });
+
+  const textParts = [
+    message,
+    "",
+    "Regards,",
+    senderName || "Compare Degree Team",
+    "Compare Degree",
+  ];
+
+  return sendMail({ to, replyTo, subject, html, text: textParts.join("\n") });
 }
 
 function wrapEmailLayout({ title, subtitle, bodyHtml }) {

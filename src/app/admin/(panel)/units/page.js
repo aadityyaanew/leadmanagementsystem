@@ -11,7 +11,7 @@ import {
 import { useToast } from "@/components/ui/Toast";
 import { cn } from "@/lib/utils";
 
-const EMPTY_FORM = { name: "", location: "", head_user_id: "", round_robin_enabled: 0, allowed_sources: [] };
+const EMPTY_FORM = { name: "", location: "", head_user_id: "", round_robin_enabled: 0, allow_lead_email: 0, allowed_sources: [] };
 
 export default function AdminUnitsPage() {
   const { addToast } = useToast();
@@ -148,6 +148,19 @@ export default function AdminUnitsPage() {
                   </span>
                 </div>
 
+                <div className="flex items-center justify-between text-xs px-3 py-1.5 bg-slate-50 rounded-xl border border-slate-100">
+                  <span className="text-slate-500 font-medium">Lead Email Tab</span>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                      Number(u.allow_lead_email) === 1
+                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                        : "bg-slate-100 text-slate-500 border-slate-200"
+                    }`}
+                  >
+                    {Number(u.allow_lead_email) === 1 ? "Allowed" : "Disabled"}
+                  </span>
+                </div>
+
                 {Array.isArray(u.allowed_sources) && u.allowed_sources.length > 0 && (
                   <div className="px-3 py-2 bg-rose-50/40 rounded-xl border border-rose-100">
                     <div className="text-[10px] font-semibold text-[#8B1E1E] uppercase tracking-wide mb-1">
@@ -238,6 +251,22 @@ export default function AdminUnitsPage() {
                 When enabled, leads can be sequentially distributed among eligible active counsellors in this unit.
               </p>
             </div>
+          </FormField>
+          <FormField label="Lead Email Tab Access">
+            <label className="flex items-start gap-2.5 p-2.5 rounded-xl border border-slate-200 bg-slate-50/60 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.allow_lead_email === 1 || form.allow_lead_email === true || form.allow_lead_email === "1"}
+                onChange={(e) => setForm(p => ({ ...p, allow_lead_email: e.target.checked ? 1 : 0 }))}
+                className="mt-0.5 accent-[#8B1E1E]"
+              />
+              <span className="text-xs text-slate-800">
+                <strong className="block">Allow Email Tab for this unit</strong>
+                <span className="text-[11px] text-slate-500">
+                  Counsellors &amp; Unit Head in this unit can send Admin-approved email templates to leads.
+                </span>
+              </span>
+            </label>
           </FormField>
           <FormField label="Permitted Lead Sources (Round Robin)">
             <div className="max-h-40 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/60 p-2.5 space-y-1.5">

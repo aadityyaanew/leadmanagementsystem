@@ -24,6 +24,7 @@ import {
   Wallet,
   UserPlus,
   TrendingUp,
+  Mail,
 } from "lucide-react";
 import { EmiCalculatorModal } from "@/components/common/EmiCalculatorModal";
 import { PayoutCalculatorModal } from "@/components/common/PayoutCalculatorModal";
@@ -39,6 +40,7 @@ const NAV_ITEMS = [
   { href: "/admin/meta-webhook", label: "Meta Webhook",  icon: Webhook },
   { href: "/admin/referrals",    label: "Referrals",     icon: UserPlus },
   { href: "/admin/insights",     label: "Insights",      icon: TrendingUp },
+  { href: "/admin/email-templates", label: "Email Templates", icon: Mail },
   { href: "/admin/reports",      label: "Reports",      icon: BarChart3 },
 ];
 

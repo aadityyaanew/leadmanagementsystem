@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useSyncExternalStore } from "react";
 import { useLeads } from "@/hooks/useLeads";
+import { useAuth } from "@/hooks/useAuth";
 import {
   Phone,
   Mail,
@@ -27,6 +28,7 @@ import { LEAD_STATUSES, COUNSELLORS, COLLEGES, COURSES, STATUS_COLOR_PRESETS, ge
 import { formatDate, formatRelativeTime, getInitials, cn } from "@/lib/utils";
 import { EmiCalculatorPanel } from "@/components/common/EmiCalculatorModal";
 import { ReferralsTab } from "./ReferralsTab";
+import { LeadEmailTab } from "./LeadEmailTab";
 import { DesktopLeadDetailView } from "./DesktopLeadDetailView";
 
 function subscribeMobileMedia(callback) {
@@ -71,6 +73,11 @@ export function LeadDetailsSheet({
   allLeads = [],
 }) {
   const { currentRoleKey } = useLeads();
+  const { session, userRoleKey } = useAuth();
+  const canUseEmailTab =
+    userRoleKey === "ADMIN" ||
+    session?.role === "Admin" ||
+    Boolean(session?.allow_lead_email);
   const isMobile = useSyncExternalStore(
     subscribeMobileMedia,
     getIsMobileSnapshot,
@@ -509,6 +516,20 @@ export function LeadDetailsSheet({
         >
           Referrals
         </button>
+
+        {canUseEmailTab && (
+          <button
+            onClick={() => setActiveTab("email")}
+            className={cn(
+              "py-2.5 px-3 border-b-2 font-semibold transition-colors whitespace-nowrap shrink-0",
+              activeTab === "email"
+                ? "border-[#8B1E1E] text-[#8B1E1E]"
+                : "border-transparent text-slate-500 hover:text-slate-900"
+            )}
+          >
+            Email
+          </button>
+        )}
       </div>
 
       {/* Content Area */}
@@ -1283,6 +1304,11 @@ export function LeadDetailsSheet({
             lead={lead}
             onViewRelatedLead={onViewRelatedLead}
           />
+        )}
+
+        {/* EMAIL TAB */}
+        {canUseEmailTab && activeTab === "email" && (
+          <LeadEmailTab key={lead.id} lead={lead} />
         )}
       </SheetContent>
 

@@ -23,8 +23,9 @@ export async function GET() {
     try {
       const db = getDbPool();
       const [rows] = await db.query(
-        `SELECT u.id, u.is_active, u.role, u.unit_id, u.can_access_payout,
-                un.is_active AS unit_is_active, un.name AS unit_name
+        `SELECT u.id, u.is_active, u.role, u.unit_id, u.phone, u.can_access_payout,
+                un.is_active AS unit_is_active, un.name AS unit_name,
+                un.allow_lead_email AS unit_allow_lead_email
          FROM users u
          LEFT JOIN units un ON u.unit_id = un.id
          WHERE u.id = ?
@@ -61,9 +62,13 @@ export async function GET() {
         role: user.role || session.role,
         unit_id: user.unit_id ?? session.unit_id,
         unit_name: user.unit_name ?? session.unit_name,
+        phone: user.phone ?? session.phone ?? "",
         can_access_payout: Boolean(
           user.role === "Admin" ||
             (user.role === "UnitHead" && Number(user.can_access_payout))
+        ),
+        allow_lead_email: Boolean(
+          user.role === "Admin" || Number(user.unit_allow_lead_email) === 1
         ),
       };
       return NextResponse.json({ authenticated: true, session: freshSession });

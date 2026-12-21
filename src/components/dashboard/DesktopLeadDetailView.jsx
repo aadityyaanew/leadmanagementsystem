@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo } from "react";
 import { useLeads } from "@/hooks/useLeads";
+import { useAuth } from "@/hooks/useAuth";
 import {
   Phone,
   Mail,
@@ -32,6 +33,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { EmiCalculatorPanel } from "@/components/common/EmiCalculatorModal";
 import { ReferralsTab } from "./ReferralsTab";
+import { LeadEmailTab } from "./LeadEmailTab";
 import {
   LEAD_STATUSES,
   STATUS_COLOR_PRESETS,
@@ -78,6 +80,9 @@ function getEventIcon(eventTitle = "") {
   if (lower.includes("assign") || lower.includes("counsellor")) {
     return UserCheck;
   }
+  if (lower.includes("email")) {
+    return Mail;
+  }
   if (lower.includes("note") || lower.includes("form")) {
     return FileText;
   }
@@ -109,6 +114,11 @@ export function DesktopLeadDetailView({
   allLeads = [],
 }) {
   const { currentRoleKey } = useLeads();
+  const { session, userRoleKey } = useAuth();
+  const canUseEmailTab =
+    userRoleKey === "ADMIN" ||
+    session?.role === "Admin" ||
+    Boolean(session?.allow_lead_email);
   const [activeTab, setActiveTab] = useState("activity");
   const [propertiesOpen, setPropertiesOpen] = useState(true);
   const [activityFilter, setActivityFilter] = useState("all");
@@ -140,6 +150,9 @@ export function DesktopLeadDetailView({
       if (activityFilter === "assignments") return title.includes("assign") || title.includes("counsellor");
       if (activityFilter === "status") return title.includes("status");
       if (activityFilter === "notes") return title.includes("note");
+      if (activityFilter === "email") {
+        return ev.source === "SMTP Email" || title.includes("email");
+      }
       if (activityFilter === "website") {
         return (
           ev.source === "Website Tracker" ||
@@ -471,7 +484,7 @@ export function DesktopLeadDetailView({
               <div className="text-sm font-bold text-slate-900">
                 {lead.duplicateCount || 0}
               </div>
-              <div className="text-[11px] text-slate-500 mt-0.5">Duplicates</div>
+              <div className="text-[11px] text-slate-500 mt-0.5">Recaptured</div>
             </div>
             <div className="bg-white rounded-xl border border-slate-200 p-3 shadow-xs">
               <div className="text-xs font-bold text-slate-900 font-mono truncate">
@@ -735,6 +748,7 @@ export function DesktopLeadDetailView({
                     (l) => l.referred_by_lead_id === lead.id
                   ).length,
                 },
+                ...(canUseEmailTab ? [{ id: "email", label: "Email" }] : []),
               ].map((t) => {
                 const isActive = activeTab === t.id;
                 return (
@@ -788,6 +802,7 @@ export function DesktopLeadDetailView({
                     <option value="assignments">Assignments</option>
                     <option value="status">Status Changes</option>
                     <option value="notes">Notes</option>
+                    <option value="email">Emails Sent</option>
                     <option value="website">Website Activity</option>
                   </select>
 
@@ -827,7 +842,7 @@ export function DesktopLeadDetailView({
                                     <ChevronRight className="h-3.5 w-3.5" />
                                   </div>
                                   {ev.detail && (
-                                    <p className="text-xs text-slate-600 mt-1">
+                                    <p className="text-xs text-slate-600 mt-1 whitespace-pre-wrap leading-relaxed">
                                       {ev.detail}
                                     </p>
                                   )}
@@ -1066,6 +1081,10 @@ export function DesktopLeadDetailView({
                 courseOptions={courseOptions}
                 onViewRelatedLead={onViewRelatedLead}
               />
+            )}
+
+            {canUseEmailTab && activeTab === "email" && (
+              <LeadEmailTab key={lead.id} lead={lead} />
             )}
           </div>
         </main>

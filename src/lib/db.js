@@ -306,6 +306,7 @@ export async function initDatabase() {
         "ALTER TABLE leads ADD COLUMN referred_by_name VARCHAR(255) DEFAULT NULL",
         "ALTER TABLE leads ADD COLUMN visitor_id VARCHAR(64) DEFAULT NULL",
         "ALTER TABLE leads ADD INDEX idx_leads_visitor_id (visitor_id)",
+        "ALTER TABLE units ADD COLUMN allow_lead_email TINYINT(1) DEFAULT 0",
       ]) {
         try {
           await db.query(colSql);
@@ -353,6 +354,99 @@ export async function initDatabase() {
           INDEX idx_wv_session (session_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
       `);
+
+      // Direct emails sent from CMS lead panel to leads
+      await db.query(`
+        CREATE TABLE IF NOT EXISTS lead_emails (
+          id INT AUTO_INCREMENT PRIMARY KEY,
+          lead_id VARCHAR(64) NOT NULL,
+          to_email VARCHAR(255) NOT NULL,
+          subject VARCHAR(255) NOT NULL,
+          body TEXT NOT NULL,
+          sent_by_id INT DEFAULT NULL,
+          sent_by_name VARCHAR(255) DEFAULT NULL,
+          sent_by_email VARCHAR(255) DEFAULT NULL,
+          sent_by_role VARCHAR(64) DEFAULT NULL,
+          message_id VARCHAR(255) DEFAULT NULL,
+          tracking_token VARCHAR(64) DEFAULT NULL,
+          opened_at DATETIME DEFAULT NULL,
+          open_count INT DEFAULT 0,
+          direction VARCHAR(16) DEFAULT 'outbound',
+          in_reply_to VARCHAR(255) DEFAULT NULL,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          INDEX idx_lead_emails_lead_id (lead_id),
+          INDEX idx_lead_emails_token (tracking_token)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+      `);
+
+      // Idempotent migrations for pre-existing lead_emails tables
+      for (const colSql of [
+        "ALTER TABLE lead_emails ADD COLUMN tracking_token VARCHAR(64) DEFAULT NULL",
+        "ALTER TABLE lead_emails ADD COLUMN opened_at DATETIME DEFAULT NULL",
+        "ALTER TABLE lead_emails ADD COLUMN open_count INT DEFAULT 0",
+        "ALTER TABLE lead_emails ADD COLUMN direction VARCHAR(16) DEFAULT 'outbound'",
+        "ALTER TABLE lead_emails ADD COLUMN in_reply_to VARCHAR(255) DEFAULT NULL",
+        "ALTER TABLE lead_emails ADD INDEX idx_lead_emails_token (tracking_token)",
+      ]) {
+        try {
+          await db.query(colSql);
+        } catch (colErr) {
+          const msg = String(colErr?.message || "").toLowerCase();
+          if (!msg.includes("duplicate column") && !msg.includes("duplicate key")) {
+            console.warn("Notice: lead_emails column migration warning:", colErr.message);
+          }
+        }
+      }
+
+      // Admin-managed email templates for counsellor lead emails
+      await db.query(`
+        CREATE TABLE IF NOT EXISTS email_templates (
+          id INT AUTO_INCREMENT PRIMARY KEY,
+          name VARCHAR(128) NOT NULL,
+          subject VARCHAR(255) NOT NULL,
+          body TEXT NOT NULL,
+          is_active TINYINT(1) DEFAULT 1,
+          created_by VARCHAR(255) DEFAULT NULL,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+      `);
+
+      try {
+        const [[tplCount]] = await db.query(
+          "SELECT COUNT(*) AS cnt FROM email_templates"
+        );
+        if (Number(tplCount?.cnt || 0) === 0) {
+          const starterTemplates = [
+            [
+              "Course Details",
+              "Course Details for {{course}} — Compare Degree",
+              "Hi {{name}},\n\nThank you for showing interest in {{course}} at {{college}}.\n\nI would be happy to share the complete syllabus, fee structure, eligibility criteria, and scholarship options with you.\n\nPlease let me know a convenient time for a quick call to discuss this in detail.",
+              "System",
+            ],
+            [
+              "Follow-up",
+              "Following up on your {{course}} inquiry",
+              "Hi {{name}},\n\nI tried reaching out to you regarding your inquiry for {{course}}.\n\nIf you have any questions about admissions, EMI plans, or comparing universities, feel free to reply to this email or share a suitable time to connect.",
+              "System",
+            ],
+            [
+              "Fee & EMI Plan",
+              "Fee Structure & No-Cost EMI Options for {{course}}",
+              "Hi {{name}},\n\nHere is a quick update regarding flexible payment options for {{course}} at {{college}}.\n\nNo-cost EMI and semester-wise payment plans are available to make your admission smooth and affordable. Reply to this email and I will share the exact monthly breakdown for you.",
+              "System",
+            ],
+          ];
+          for (const row of starterTemplates) {
+            await db.query(
+              "INSERT INTO email_templates (name, subject, body, created_by) VALUES (?, ?, ?, ?)",
+              row
+            );
+          }
+        }
+      } catch (tplErr) {
+        console.warn("Notice: could not seed email_templates:", tplErr.message);
+      }
 
       isInitialized = true;
       return db;

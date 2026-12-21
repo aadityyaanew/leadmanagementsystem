@@ -406,6 +406,7 @@ async function recordDuplicateOnPrimaryLead({
          counsellor_id = ?,
          unit_id = ?,
          center = ?,
+         ${!isLeadCms ? "punchDate = NOW()," : ""}
          timeline = ?,
          notes = ?
      WHERE id = ?`,
@@ -428,6 +429,7 @@ async function recordDuplicateOnPrimaryLead({
     counsellor_id: nextCounsellorId,
     unit_id: nextUnitId,
     center: nextCenter,
+    ...(!isLeadCms ? { punchDate: now } : {}),
     duplicateCount: (Number(primaryLead.duplicateCount) || 0) + 1,
     timeline: primaryTimeline,
     notes: primaryNotes,

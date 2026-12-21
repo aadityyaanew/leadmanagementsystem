@@ -8,6 +8,7 @@ import {
   CreditCard,
   Banknote,
   TrendingUp,
+  RefreshCw,
 } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { cn } from "@/lib/utils";
@@ -86,10 +87,22 @@ export function MetricCards({ metrics, activePresetFilter, onSelectPresetFilter 
       badge: "Approved",
       badgeVariant: "success",
     },
+    {
+      id: "RECAPTURED",
+      title: "Recaptured",
+      value: metrics.recaptured ?? 0,
+      subtext: "Repeat inquiries",
+      icon: RefreshCw,
+      iconColor: "text-orange-600",
+      iconBg: "bg-orange-50",
+      borderAccent: "hover:border-orange-300",
+      badge: "Repeat",
+      badgeVariant: "warning",
+    },
   ];
 
   return (
-    <div className="grid grid-cols-2 gap-2.5 sm:gap-3 sm:grid-cols-3 lg:grid-cols-6 mb-4 sm:mb-6">
+    <div className="grid grid-cols-2 gap-2.5 sm:gap-3 sm:grid-cols-4 lg:grid-cols-7 mb-4 sm:mb-6">
       {cards.map((card) => {
         const Icon = card.icon;
         const isSelected =

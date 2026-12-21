@@ -8,6 +8,7 @@ import {
   Clock,
   CheckCircle2,
   Plus,
+  RefreshCw,
 } from "lucide-react";
 import { Header } from "@/components/layout/Header";
 import { MetricCards } from "@/components/dashboard/MetricCards";
@@ -79,7 +80,9 @@ export function CRMPage({ embedded = false }) {
 
   // Search & Filters state
   const [searchQuery, setSearchQuery] = useState("");
-  const [presetFilter, setPresetFilter] = useState("ALL"); // ALL, TODAY, PRIMARY, DUPLICATE, PENDING, ADMITTED
+  const [presetFilter, setPresetFilter] = useState("ALL"); // ALL, TODAY, PRIMARY, DUPLICATE, PENDING, ADMITTED, RECAPTURED
+  const [metricDateFrom, setMetricDateFrom] = useState("");
+  const [metricDateTo, setMetricDateTo] = useState("");
 
   const [filters, setFilters] = useState({
     leadType: "ALL",
@@ -94,7 +97,7 @@ export function CRMPage({ embedded = false }) {
 
   // Table options state
   const [sortConfig, setSortConfig] = useState({
-    key: "punchDate",
+    key: "lastActivity",
     direction: "desc",
   });
 
@@ -658,9 +661,85 @@ export function CRMPage({ embedded = false }) {
   }, [session, importUnit, availableUnits, distributeUnassigned, addToast]);
 
 
+  const dateScopedLeads = useMemo(() => {
+    if (!metricDateFrom && !metricDateTo) return visibleLeads;
+    const fromMs = metricDateFrom
+      ? new Date(`${metricDateFrom}T00:00:00`).getTime()
+      : null;
+    const toMs = metricDateTo
+      ? new Date(`${metricDateTo}T23:59:59.999`).getTime()
+      : null;
+    return visibleLeads.filter((l) => {
+      if (!l.punchDate) return false;
+      const t = new Date(l.punchDate).getTime();
+      if (Number.isNaN(t)) return false;
+      if (fromMs !== null && t < fromMs) return false;
+      if (toMs !== null && t > toMs) return false;
+      return true;
+    });
+  }, [visibleLeads, metricDateFrom, metricDateTo]);
+
+  const scopedMetrics = useMemo(() => {
+    if (!metricDateFrom && !metricDateTo) {
+      return {
+        ...metrics,
+        recaptured: visibleLeads.filter((l) => Number(l.duplicateCount || 0) > 0).length,
+      };
+    }
+    const total = dateScopedLeads.length;
+    const newLeads = dateScopedLeads.filter((l) => l.status === "New Lead").length;
+    const hotLeads = dateScopedLeads.filter((l) => l.status === "Hot").length;
+    const registrationPaid = dateScopedLeads.filter((l) => l.status === "Registration Paid").length;
+    const feesPaid = dateScopedLeads.filter((l) => l.status === "Fees Collected").length;
+    const admissionApproved = dateScopedLeads.filter((l) => l.status === "Admission Approved").length;
+    const recaptured = dateScopedLeads.filter((l) => Number(l.duplicateCount || 0) > 0).length;
+    const conversionRate = total > 0 ? ((admissionApproved / total) * 100).toFixed(1) : "0.0";
+    return {
+      ...metrics,
+      total,
+      newLeads,
+      pendingAdmissions: newLeads,
+      hotLeads,
+      registrationPaid,
+      feesPaid,
+      admissionApproved,
+      totalAdmitted: admissionApproved,
+      recaptured,
+      conversionRate,
+    };
+  }, [metrics, visibleLeads, dateScopedLeads, metricDateFrom, metricDateTo]);
+
+  const recapturedCount = scopedMetrics.recaptured;
+
+  const applyQuickDateRange = (preset) => {
+    const now = new Date();
+    const toIsoDate = (d) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
+        d.getDate()
+      ).padStart(2, "0")}`;
+    if (preset === "ALL") {
+      setMetricDateFrom("");
+      setMetricDateTo("");
+    } else if (preset === "TODAY") {
+      const t = toIsoDate(now);
+      setMetricDateFrom(t);
+      setMetricDateTo(t);
+    } else if (preset === "7D") {
+      const start = new Date(now);
+      start.setDate(now.getDate() - 6);
+      setMetricDateFrom(toIsoDate(start));
+      setMetricDateTo(toIsoDate(now));
+    } else if (preset === "MONTH") {
+      const start = new Date(now.getFullYear(), now.getMonth(), 1);
+      setMetricDateFrom(toIsoDate(start));
+      setMetricDateTo(toIsoDate(now));
+    }
+    setCurrentPage(1);
+  };
+
   // Filtered & Sorted Leads
   const processedLeads = useMemo(() => {
-    let result = [...visibleLeads];
+    let result = [...dateScopedLeads];
 
     // 1. Preset filter (from summary cards or quick tabs)
     if (presetFilter === "TODAY") {
@@ -680,6 +759,8 @@ export function CRMPage({ embedded = false }) {
       result = result.filter((l) => l.status === "Fees Collected");
     } else if (presetFilter === "ADMISSION_APPROVED" || presetFilter === "ADMITTED") {
       result = result.filter((l) => l.status === "Admission Approved");
+    } else if (presetFilter === "RECAPTURED") {
+      result = result.filter((l) => Number(l.duplicateCount || 0) > 0);
     }
 
     // 2. Global Search
@@ -687,14 +768,14 @@ export function CRMPage({ embedded = false }) {
       const q = searchQuery.toLowerCase().trim();
       result = result.filter((l) => {
         return (
-          l.name.toLowerCase().includes(q) ||
-          l.mobile.toLowerCase().includes(q) ||
-          l.email.toLowerCase().includes(q) ||
-          l.college.toLowerCase().includes(q) ||
-          l.course.toLowerCase().includes(q) ||
-          l.center.toLowerCase().includes(q) ||
-          l.counsellor.toLowerCase().includes(q) ||
-          l.id.toLowerCase().includes(q)
+          String(l.name || "").toLowerCase().includes(q) ||
+          String(l.mobile || "").toLowerCase().includes(q) ||
+          String(l.email || "").toLowerCase().includes(q) ||
+          String(l.college || "").toLowerCase().includes(q) ||
+          String(l.course || "").toLowerCase().includes(q) ||
+          String(l.center || "").toLowerCase().includes(q) ||
+          String(l.counsellor || "").toLowerCase().includes(q) ||
+          String(l.id || "").toLowerCase().includes(q)
         );
       });
     }
@@ -769,7 +850,7 @@ export function CRMPage({ embedded = false }) {
     });
 
     return result;
-  }, [visibleLeads, presetFilter, searchQuery, filters, sortConfig]);
+  }, [dateScopedLeads, presetFilter, searchQuery, filters, sortConfig]);
 
   if (!isLoaded) {
     return (
@@ -804,15 +885,16 @@ export function CRMPage({ embedded = false }) {
           </button>
         </div>
         <div className="px-3 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-4">
-          <MetricCards metrics={metrics} activePresetFilter={presetFilter} onSelectPresetFilter={handleSelectPresetFilter} />
+          <MetricCards metrics={scopedMetrics} activePresetFilter={presetFilter} onSelectPresetFilter={handleSelectPresetFilter} />
           {/* Quick Filter Tabs */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-2 text-xs font-medium no-scrollbar">
-            <button onClick={() => setPresetFilter("ALL")} className={`px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 ${presetFilter === "ALL" ? "bg-[#8B1E1E] text-white border-[#8B1E1E] shadow-xs font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}>Total ({visibleLeads.length})</button>
-            <button onClick={() => setPresetFilter("NEW_LEAD")} className={`px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 flex items-center gap-1 ${presetFilter === "NEW_LEAD" || presetFilter === "PENDING" ? "bg-blue-700 text-white border-blue-700 font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}><Clock className="h-3 w-3" />New ({metrics.newLeads})</button>
-            <button onClick={() => setPresetFilter("HOT_LEADS")} className={`px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 flex items-center gap-1 ${presetFilter === "HOT_LEADS" ? "bg-amber-700 text-white border-amber-700 font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}><span className="h-1.5 w-1.5 rounded-full bg-amber-500" />Hot ({metrics.hotLeads})</button>
-            <button onClick={() => setPresetFilter("REGISTRATION_PAID")} className={`px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 ${presetFilter === "REGISTRATION_PAID" ? "bg-purple-700 text-white border-purple-700 font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}>Reg. Paid ({metrics.registrationPaid})</button>
-            <button onClick={() => setPresetFilter("FEES_PAID")} className={`px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 ${presetFilter === "FEES_PAID" ? "bg-teal-700 text-white border-teal-700 font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}>Fees ({metrics.feesPaid})</button>
-            <button onClick={() => setPresetFilter("ADMISSION_APPROVED")} className={`px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 flex items-center gap-1 ${presetFilter === "ADMISSION_APPROVED" || presetFilter === "ADMITTED" ? "bg-emerald-700 text-white border-emerald-700 font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}><CheckCircle2 className="h-3 w-3" />Admitted ({metrics.admissionApproved})</button>
+            <button onClick={() => setPresetFilter("ALL")} className={`px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 ${presetFilter === "ALL" ? "bg-[#8B1E1E] text-white border-[#8B1E1E] shadow-xs font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}>Total ({scopedMetrics.total})</button>
+            <button onClick={() => setPresetFilter("NEW_LEAD")} className={`px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 flex items-center gap-1 ${presetFilter === "NEW_LEAD" || presetFilter === "PENDING" ? "bg-blue-700 text-white border-blue-700 font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}><Clock className="h-3 w-3" />New ({scopedMetrics.newLeads})</button>
+            <button onClick={() => setPresetFilter("HOT_LEADS")} className={`px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 flex items-center gap-1 ${presetFilter === "HOT_LEADS" ? "bg-amber-700 text-white border-amber-700 font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}><span className="h-1.5 w-1.5 rounded-full bg-amber-500" />Hot ({scopedMetrics.hotLeads})</button>
+            <button onClick={() => setPresetFilter("REGISTRATION_PAID")} className={`px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 ${presetFilter === "REGISTRATION_PAID" ? "bg-purple-700 text-white border-purple-700 font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}>Reg. Paid ({scopedMetrics.registrationPaid})</button>
+            <button onClick={() => setPresetFilter("FEES_PAID")} className={`px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 ${presetFilter === "FEES_PAID" ? "bg-teal-700 text-white border-teal-700 font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}>Fees ({scopedMetrics.feesPaid})</button>
+            <button onClick={() => setPresetFilter("ADMISSION_APPROVED")} className={`px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 flex items-center gap-1 ${presetFilter === "ADMISSION_APPROVED" || presetFilter === "ADMITTED" ? "bg-emerald-700 text-white border-emerald-700 font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}><CheckCircle2 className="h-3 w-3" />Admitted ({scopedMetrics.admissionApproved})</button>
+            <button onClick={() => setPresetFilter("RECAPTURED")} className={`px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 flex items-center gap-1 ${presetFilter === "RECAPTURED" ? "bg-orange-600 text-white border-orange-600 font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}><RefreshCw className="h-3 w-3" />Recaptured ({recapturedCount})</button>
           </div>
           <TableToolbar searchQuery={searchQuery} onSearchChange={(val) => { setSearchQuery(val); setCurrentPage(1); }} filters={filters} onFilterChange={handleFilterChange} onResetFilters={handleResetFilters} columnsVisibility={columnsVisibility} onToggleColumn={handleToggleColumn} density={density} onDensityChange={setDensity} onExportCSV={() => handleExportCSV(false)} onImportCSV={handleImportCSV} onDistributeUnassigned={() => setIsDistributeModalOpen(true)} unassignedCount={unassignedCount} totalResultsCount={processedLeads.length} />
           <LeadsTable leads={processedLeads} currentRoleKey={currentRoleKey} maskContact={maskContact} columnsVisibility={columnsVisibility} density={density} sortConfig={sortConfig} onSort={handleSort} selectedIds={selectedIds} onToggleSelectRow={handleToggleSelectRow} onToggleSelectAll={handleToggleSelectAll} onViewLead={(lead) => setViewingLead(lead)} onEditLead={(lead) => { setEditingLead(lead); setIsAddModalOpen(true); }} onDeleteLead={(lead) => setDeleteConfirmData({ open: true, lead, isBulk: false })} onQuickStatusChange={handleQuickStatusChange} onQuickCounsellorChange={handleQuickCounsellorChange} onQuickContact={handleQuickContact} canDelete={currentRole.permissions.canDeleteLeads} canAssignCounsellor={currentRole.permissions.canAssignCounsellor} currentPage={currentPage} pageSize={pageSize} onPageChange={setCurrentPage} onPageSizeChange={(newSize) => { setPageSize(newSize); setCurrentPage(1); }} />
@@ -845,9 +927,81 @@ export function CRMPage({ embedded = false }) {
       <main className="flex-1 w-full px-3 sm:px-5 lg:px-6 py-4">
         {/* Role Scoping Banner (for Counsellor view) */}
 
+        {/* Date Range Filter for Metrics & Tabs */}
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 bg-white border border-slate-200/90 rounded-xl px-3 py-2 shadow-2xs">
+          <div className="flex items-center gap-1.5 flex-wrap text-xs">
+            <Calendar className="h-3.5 w-3.5 text-[#8B1E1E] shrink-0" />
+            <span className="font-semibold text-slate-700 mr-1">Date Range:</span>
+            <button
+              type="button"
+              onClick={() => applyQuickDateRange("ALL")}
+              className={`px-2 py-1 rounded-md border text-[11px] font-medium cursor-pointer ${
+                !metricDateFrom && !metricDateTo
+                  ? "bg-[#8B1E1E] text-white border-[#8B1E1E]"
+                  : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+              }`}
+            >
+              All Time
+            </button>
+            <button
+              type="button"
+              onClick={() => applyQuickDateRange("TODAY")}
+              className="px-2 py-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-medium text-slate-600 cursor-pointer"
+            >
+              Today
+            </button>
+            <button
+              type="button"
+              onClick={() => applyQuickDateRange("7D")}
+              className="px-2 py-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-medium text-slate-600 cursor-pointer"
+            >
+              Last 7 Days
+            </button>
+            <button
+              type="button"
+              onClick={() => applyQuickDateRange("MONTH")}
+              className="px-2 py-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-medium text-slate-600 cursor-pointer"
+            >
+              This Month
+            </button>
+          </div>
+          <div className="flex items-center gap-1.5 flex-wrap text-xs">
+            <input
+              type="date"
+              value={metricDateFrom}
+              onChange={(e) => {
+                setMetricDateFrom(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="h-7 px-2 rounded-md border border-slate-200 text-[11px] text-slate-700 outline-none focus:border-[#8B1E1E]"
+              aria-label="From date"
+            />
+            <span className="text-slate-400 text-[11px]">to</span>
+            <input
+              type="date"
+              value={metricDateTo}
+              onChange={(e) => {
+                setMetricDateTo(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="h-7 px-2 rounded-md border border-slate-200 text-[11px] text-slate-700 outline-none focus:border-[#8B1E1E]"
+              aria-label="To date"
+            />
+            {(metricDateFrom || metricDateTo) && (
+              <button
+                type="button"
+                onClick={() => applyQuickDateRange("ALL")}
+                className="px-2 py-1 rounded-md text-[11px] font-semibold text-rose-700 hover:bg-rose-50 cursor-pointer"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+        </div>
+
         {/* Top Summary Metrics Cards */}
         <MetricCards
-          metrics={metrics}
+          metrics={scopedMetrics}
           activePresetFilter={presetFilter}
           onSelectPresetFilter={handleSelectPresetFilter}
         />
@@ -862,7 +1016,7 @@ export function CRMPage({ embedded = false }) {
                 : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
             }`}
           >
-            Total Leads ({visibleLeads.length})
+            Total Leads ({scopedMetrics.total})
           </button>
           <button
             onClick={() => setPresetFilter("NEW_LEAD")}
@@ -873,7 +1027,7 @@ export function CRMPage({ embedded = false }) {
             }`}
           >
             <Clock className="h-3 w-3" />
-            <span>New Leads ({metrics.newLeads})</span>
+            <span>New Leads ({scopedMetrics.newLeads})</span>
           </button>
           <button
             onClick={() => setPresetFilter("HOT_LEADS")}
@@ -884,7 +1038,7 @@ export function CRMPage({ embedded = false }) {
             }`}
           >
             <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-            <span>Hot Leads ({metrics.hotLeads})</span>
+            <span>Hot Leads ({scopedMetrics.hotLeads})</span>
           </button>
           <button
             onClick={() => setPresetFilter("REGISTRATION_PAID")}
@@ -895,7 +1049,7 @@ export function CRMPage({ embedded = false }) {
             }`}
           >
             <span className="h-1.5 w-1.5 rounded-full bg-purple-500" />
-            <span>Registration Paid ({metrics.registrationPaid})</span>
+            <span>Registration Paid ({scopedMetrics.registrationPaid})</span>
           </button>
           <button
             onClick={() => setPresetFilter("FEES_PAID")}
@@ -906,7 +1060,7 @@ export function CRMPage({ embedded = false }) {
             }`}
           >
             <span className="h-1.5 w-1.5 rounded-full bg-teal-500" />
-            <span>Fees Collected ({metrics.feesPaid})</span>
+            <span>Fees Collected ({scopedMetrics.feesPaid})</span>
           </button>
           <button
             onClick={() => setPresetFilter("ADMISSION_APPROVED")}
@@ -917,7 +1071,18 @@ export function CRMPage({ embedded = false }) {
             }`}
           >
             <CheckCircle2 className="h-3 w-3" />
-            <span>Admission Approved ({metrics.admissionApproved})</span>
+            <span>Admission Approved ({scopedMetrics.admissionApproved})</span>
+          </button>
+          <button
+            onClick={() => setPresetFilter("RECAPTURED")}
+            className={`px-3 py-1.5 rounded-lg border transition-all flex items-center gap-1.5 ${
+              presetFilter === "RECAPTURED"
+                ? "bg-orange-600 text-white border-orange-600 shadow-xs font-semibold"
+                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+            }`}
+          >
+            <RefreshCw className="h-3 w-3" />
+            <span>Recaptured ({recapturedCount})</span>
           </button>
         </div>
 
