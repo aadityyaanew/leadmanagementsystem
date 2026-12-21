@@ -17,13 +17,7 @@ export default function AdminApsPortalPage() {
   };
 
   return (
-    <div
-      className="relative w-full h-[calc(100svh-3.5rem)] lg:h-screen bg-[#1a0507]"
-      style={{
-        WebkitOverflowScrolling: "touch",
-        overscrollBehavior: "contain",
-      }}
-    >
+    <div className="relative w-full h-[calc(100svh-3.5rem)] lg:h-screen bg-[#1a0507]">
       {/* Floating Reload Button (clears mobile header, stays visible) */}
       <button
         type="button"
@@ -58,8 +52,7 @@ export default function AdminApsPortalPage() {
           height: "100%",
           border: 0,
           display: "block",
-          WebkitOverflowScrolling: "touch",
-          touchAction: "auto",
+          overscrollBehavior: "auto",
         }}
         allow="clipboard-read; clipboard-write; fullscreen"
       />

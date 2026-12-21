@@ -243,7 +243,7 @@ export default function AdminLayout({ children }) {
           <div className="w-9" />
         </div>
 
-        <main className="flex-1 overflow-y-auto">
+        <main className={`flex-1 ${pathname === "/admin/aps" ? "overflow-hidden" : "overflow-y-auto"}`}>
           {children}
         </main>
       </div>
