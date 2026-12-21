@@ -22,6 +22,8 @@ import {
   Tag,
   Calculator,
   Wallet,
+  UserPlus,
+  TrendingUp,
 } from "lucide-react";
 import { EmiCalculatorModal } from "@/components/common/EmiCalculatorModal";
 import { PayoutCalculatorModal } from "@/components/common/PayoutCalculatorModal";
@@ -35,6 +37,8 @@ const NAV_ITEMS = [
   { href: "/admin/sources",      label: "Sources",       icon: Share2 },
   { href: "/admin/statuses",     label: "Lead Statuses", icon: Tag },
   { href: "/admin/meta-webhook", label: "Meta Webhook",  icon: Webhook },
+  { href: "/admin/referrals",    label: "Referrals",     icon: UserPlus },
+  { href: "/admin/insights",     label: "Insights",      icon: TrendingUp },
   { href: "/admin/reports",      label: "Reports",      icon: BarChart3 },
 ];
 

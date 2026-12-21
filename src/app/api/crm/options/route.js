@@ -19,7 +19,7 @@ export async function GET() {
       "SELECT id, name, round_robin_enabled FROM units WHERE is_active = 1 ORDER BY name ASC"
     );
     const [counsellors] = await db.query(
-      "SELECT id, name, unit_id FROM users WHERE role = 'Counsellor' AND is_active = 1 ORDER BY name ASC"
+      "SELECT id, name, unit_id, role FROM users WHERE role IN ('Admin', 'UnitHead', 'Counsellor') AND is_active = 1 ORDER BY FIELD(role, 'Admin', 'UnitHead', 'Counsellor'), name ASC"
     );
     let sources = [];
     try {

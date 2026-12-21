@@ -68,13 +68,17 @@ export async function GET(request) {
       let counsellorNames = [];
       if (unitIds.length > 0) {
         const [counsellors] = await db.query(
-          `SELECT name FROM users WHERE unit_id IN (${unitIds.map(() => "?").join(", ")}) AND role = 'Counsellor'`,
+          `SELECT name FROM users WHERE unit_id IN (${unitIds.map(() => "?").join(", ")}) AND role IN ('Counsellor', 'UnitHead')`,
           unitIds
         );
         counsellorNames = counsellors.map((c) => c.name);
       }
 
       const orConditions = [];
+
+      // Leads assigned directly to the Unit Head themselves
+      orConditions.push("(counsellor = ? OR counsellor_id = ?)");
+      params.push(userName, userId || 0);
 
       // Leads assigned to counsellors mapped under their unit
       if (counsellorNames.length > 0) {

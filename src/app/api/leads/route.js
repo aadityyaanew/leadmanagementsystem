@@ -55,10 +55,16 @@ async function getUnitHeadScope(db, userId, sessionUnitId) {
   let counsellorNames = [];
   if (unitIds.length > 0) {
     const [counsellorRows] = await db.query(
-      `SELECT name FROM users WHERE unit_id IN (${unitIds.map(() => "?").join(", ")}) AND role = 'Counsellor'`,
+      `SELECT name FROM users WHERE unit_id IN (${unitIds.map(() => "?").join(", ")}) AND role IN ('Counsellor', 'UnitHead')`,
       unitIds
     );
     counsellorNames = counsellorRows.map((c) => c.name);
+  }
+  if (userId) {
+    const [selfRows] = await db.query("SELECT name FROM users WHERE id = ? LIMIT 1", [userId]);
+    if (selfRows[0]?.name && !counsellorNames.includes(selfRows[0].name)) {
+      counsellorNames.push(selfRows[0].name);
+    }
   }
 
   return { unitIds, unitNames, counsellorNames };
@@ -263,6 +269,32 @@ export async function POST(request) {
     let targetUnit = lead.center || lead.unit_id;
     let manualCounsellor = lead.counsellor;
 
+    // Requirement: Referral leads added from a lead's Referrals tab are always sourced
+    // as "Referral". Super Admin can choose the target unit and assignee (Admin, Unit Head,
+    // or Counsellor); Unit Heads and Counsellors automatically own their added referrals.
+    if (lead.isReferral || lead.referred_by_lead_id || lead.referredByLeadId) {
+      lead.source = "Referral";
+      if (lead.referredByLeadId && !lead.referred_by_lead_id) {
+        lead.referred_by_lead_id = lead.referredByLeadId;
+      }
+      if (lead.referredByName && !lead.referred_by_name) {
+        lead.referred_by_name = lead.referredByName;
+      }
+      if (session?.role === "Admin") {
+        manualCounsellor = lead.counsellor || session.name || null;
+        targetUnit = lead.center || lead.unit_id || null;
+      } else {
+        if (session?.name) {
+          manualCounsellor = session.name;
+        }
+        if (session?.unit_id || session?.unit_name) {
+          targetUnit = session.unit_id || session.unit_name;
+        } else if (lead.center || lead.unit_id) {
+          targetUnit = lead.center || lead.unit_id;
+        }
+      }
+    }
+
     // Requirement: Counselor can only punch the lead for him
     if (session?.role === "Counsellor") {
       manualCounsellor = session.name;
@@ -271,16 +303,35 @@ export async function POST(request) {
       }
     }
 
-    // Requirement: Unit Head can only punch lead in his own unit only
+    // Requirement: Super Admin can own a lead without a unit,
+    // but selecting a Unit Head or Counsellor requires a unit.
+    if (session?.role === "Admin" && lead.counsellor && !targetUnit) {
+      const [assigneeRows] = await db.query(
+        "SELECT role FROM users WHERE name = ? AND is_active = 1 LIMIT 1",
+        [lead.counsellor]
+      );
+      const assigneeRole = assigneeRows[0]?.role;
+      if (assigneeRole && assigneeRole !== "Admin") {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "Please select a unit before assigning a Unit Head or Counsellor.",
+          },
+          { status: 400 }
+        );
+      }
+    }
+
+    // Requirement: Unit Head can punch lead in their own unit (for themselves or counsellors in their unit)
     if (session?.role === "UnitHead") {
       targetUnit = session.unit_id || session.unit_name;
-      // If a counsellor is selected, ensure they belong to this Unit Head's unit
-      if (lead.counsellor) {
+      // If a counsellor is selected, ensure they are the Unit Head themselves or belong to their unit
+      if (lead.counsellor && lead.counsellor !== session.name) {
         const { counsellorNames } = await getUnitHeadScope(db, session.id, session.unit_id);
         if (!counsellorNames.includes(lead.counsellor)) {
           return NextResponse.json({
             success: false,
-            error: "You can only assign counsellors within your own unit."
+            error: "You can only assign yourself or counsellors within your own unit."
           }, { status: 403 });
         }
       }
@@ -527,6 +578,55 @@ export async function PUT(request) {
       }
       if (updatedFields.counsellor && !counsellorNames.includes(updatedFields.counsellor)) {
         return NextResponse.json({ success: false, error: "Cannot assign to counsellor outside your unit" }, { status: 403 });
+      }
+      // Only Super Admin can move a lead to a different unit
+      delete updatedFields.center;
+      delete updatedFields.unit_id;
+    }
+
+    // Keep counsellor_id and unit_id in sync whenever counsellor or center is updated,
+    // so lead transfers are never overwritten by stale IDs.
+    if (Object.prototype.hasOwnProperty.call(updatedFields, "counsellor")) {
+      const nextCounsellor = String(updatedFields.counsellor || "").trim();
+      if (!nextCounsellor || nextCounsellor === "Unassigned") {
+        updatedFields.counsellor_id = null;
+      } else {
+        const preferredUnitId = updatedFields.unit_id ?? existingLead.unit_id ?? null;
+        const [uRows] = await db.query(
+          `SELECT id, name, unit_id, role
+           FROM users
+           WHERE LOWER(TRIM(name)) = LOWER(TRIM(?))
+           ORDER BY (unit_id = ?) DESC, (is_active = 1) DESC, id ASC
+           LIMIT 1`,
+          [nextCounsellor, preferredUnitId || 0]
+        );
+        if (uRows[0]) {
+          updatedFields.counsellor = uRows[0].name;
+          updatedFields.counsellor_id = uRows[0].id;
+          if (
+            !Object.prototype.hasOwnProperty.call(updatedFields, "unit_id") &&
+            !Object.prototype.hasOwnProperty.call(updatedFields, "center") &&
+            uRows[0].unit_id
+          ) {
+            updatedFields.unit_id = uRows[0].unit_id;
+          }
+        }
+      }
+    }
+
+    if (Object.prototype.hasOwnProperty.call(updatedFields, "center")) {
+      const nextCenter = String(updatedFields.center || "").trim();
+      if (!nextCenter) {
+        updatedFields.unit_id = null;
+      } else {
+        const [unRows] = await db.query(
+          "SELECT id, name FROM units WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) LIMIT 1",
+          [nextCenter]
+        );
+        if (unRows[0]) {
+          updatedFields.center = unRows[0].name;
+          updatedFields.unit_id = unRows[0].id;
+        }
       }
     }
 

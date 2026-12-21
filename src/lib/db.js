@@ -52,6 +52,8 @@ export async function initDatabase() {
       status VARCHAR(64) DEFAULT 'New Lead',
       leadType VARCHAR(32) DEFAULT 'Primary',
       source VARCHAR(128),
+      referred_by_lead_id VARCHAR(64) DEFAULT NULL,
+      referred_by_name VARCHAR(255) DEFAULT NULL,
       duplicateOfId VARCHAR(64),
       duplicateCount INT DEFAULT 0,
       punchDate DATETIME,
@@ -297,6 +299,57 @@ export async function initDatabase() {
   }
 
       await reconcileRecordsWithAdmin(db);
+
+      // Ensure referral columns exist on pre-existing leads tables
+      for (const colSql of [
+        "ALTER TABLE leads ADD COLUMN referred_by_lead_id VARCHAR(64) DEFAULT NULL",
+        "ALTER TABLE leads ADD COLUMN referred_by_name VARCHAR(255) DEFAULT NULL",
+      ]) {
+        try {
+          await db.query(colSql);
+        } catch (colErr) {
+          if (!String(colErr?.message || "").toLowerCase().includes("duplicate column")) {
+            console.warn("Notice: referral column migration warning:", colErr.message);
+          }
+        }
+      }
+
+      // Ensure "Referral" source exists in sources table for reporting/filtering
+      try {
+        await db.query(
+          "INSERT IGNORE INTO sources (name, is_active) VALUES ('Referral', 1)"
+        );
+      } catch {}
+
+      // Website visitor tracking & attribution table (CompareDegree Insights)
+      await db.query(`
+        CREATE TABLE IF NOT EXISTS website_visits (
+          id BIGINT AUTO_INCREMENT PRIMARY KEY,
+          visitor_id VARCHAR(64) NOT NULL,
+          session_id VARCHAR(64) NOT NULL,
+          event_type VARCHAR(32) DEFAULT 'pageview',
+          page_path VARCHAR(512) NOT NULL,
+          landing_page VARCHAR(512) DEFAULT NULL,
+          referrer VARCHAR(512) DEFAULT NULL,
+          referrer_domain VARCHAR(255) DEFAULT NULL,
+          channel VARCHAR(64) DEFAULT 'Direct',
+          source VARCHAR(128) DEFAULT 'direct',
+          medium VARCHAR(128) DEFAULT NULL,
+          campaign VARCHAR(255) DEFAULT NULL,
+          utm_term VARCHAR(255) DEFAULT NULL,
+          utm_content VARCHAR(255) DEFAULT NULL,
+          click_id_type VARCHAR(32) DEFAULT NULL,
+          device_type VARCHAR(32) DEFAULT 'Desktop',
+          browser VARCHAR(64) DEFAULT 'Other',
+          os VARCHAR(64) DEFAULT 'Other',
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          INDEX idx_wv_created (created_at),
+          INDEX idx_wv_channel (channel),
+          INDEX idx_wv_source (source),
+          INDEX idx_wv_visitor (visitor_id),
+          INDEX idx_wv_session (session_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+      `);
 
       isInitialized = true;
       return db;

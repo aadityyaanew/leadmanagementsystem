@@ -554,6 +554,9 @@ export async function distributeSingleLead({
     });
   }
 
+  const referredByLeadId = leadData.referred_by_lead_id || leadData.referredByLeadId || null;
+  const referredByName = leadData.referred_by_name || leadData.referredByName || null;
+
   const newLead = {
     ...leadData,
     id: leadId,
@@ -561,6 +564,8 @@ export async function distributeSingleLead({
     unit_id: unit ? unit.id : null,
     counsellor: assignedCounsellor,
     counsellor_id: assignedCounsellorId,
+    referred_by_lead_id: referredByLeadId,
+    referred_by_name: referredByName,
     leadType: "Primary",
     duplicateOfId: null,
     duplicateCount: 0,
@@ -573,9 +578,10 @@ export async function distributeSingleLead({
   await db.query(
     `INSERT INTO leads (
       id, name, email, mobile, college, course, center, counsellor,
-      status, leadType, source, duplicateOfId, duplicateCount,
+      status, leadType, source, referred_by_lead_id, referred_by_name,
+      duplicateOfId, duplicateCount,
       punchDate, notes, followUps, timeline, unit_id, counsellor_id
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       newLead.id,
       newLead.name,
@@ -588,6 +594,8 @@ export async function distributeSingleLead({
       newLead.status || "New Lead",
       "Primary",
       newLead.source || null,
+      newLead.referred_by_lead_id || null,
+      newLead.referred_by_name || null,
       null,
       0,
       punchDate,
@@ -598,6 +606,36 @@ export async function distributeSingleLead({
       newLead.counsellor_id || null,
     ]
   );
+
+  // Append referral activity to the referrer lead's timeline if linked
+  if (referredByLeadId) {
+    try {
+      const [refRows] = await db.query(
+        "SELECT timeline FROM leads WHERE id = ? LIMIT 1",
+        [referredByLeadId]
+      );
+      if (refRows[0]) {
+        const refTimeline = Array.isArray(refRows[0].timeline)
+          ? [...refRows[0].timeline]
+          : typeof refRows[0].timeline === "string"
+          ? JSON.parse(refRows[0].timeline || "[]")
+          : [];
+        refTimeline.unshift({
+          event: "Referral Lead Added",
+          detail: `Referred ${newLead.name} (${newLead.id})${newLead.course ? ` for ${newLead.course}` : ""} — assigned to ${assignedCounsellor || "Unassigned"}`,
+          by: actor || "System",
+          date: new Date().toISOString(),
+          source: "Referral",
+        });
+        await db.query("UPDATE leads SET timeline = ? WHERE id = ?", [
+          JSON.stringify(refTimeline),
+          referredByLeadId,
+        ]);
+      }
+    } catch (refErr) {
+      console.warn("Could not update referrer timeline:", refErr.message);
+    }
+  }
 
   const isSourceLead =
     String(actor || "").toLowerCase().includes("webhook") ||

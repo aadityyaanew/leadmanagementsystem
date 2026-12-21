@@ -25,6 +25,8 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { LEAD_STATUSES, COUNSELLORS, COLLEGES, COURSES, STATUS_COLOR_PRESETS, getLeadStatus, getSourceIntegrationLabel } from "@/lib/constants";
 import { formatDate, formatRelativeTime, getInitials, cn } from "@/lib/utils";
+import { EmiCalculatorPanel } from "@/components/common/EmiCalculatorModal";
+import { ReferralsTab } from "./ReferralsTab";
 import { DesktopLeadDetailView } from "./DesktopLeadDetailView";
 
 function subscribeMobileMedia(callback) {
@@ -482,6 +484,30 @@ export function LeadDetailsSheet({
               {lead.notes.length}
             </span>
           )}
+        </button>
+
+        <button
+          onClick={() => setActiveTab("emi")}
+          className={cn(
+            "py-2.5 px-3 border-b-2 font-semibold transition-colors whitespace-nowrap shrink-0",
+            activeTab === "emi"
+              ? "border-[#8B1E1E] text-[#8B1E1E]"
+              : "border-transparent text-slate-500 hover:text-slate-900"
+          )}
+        >
+          EMI Calculator
+        </button>
+
+        <button
+          onClick={() => setActiveTab("referrals")}
+          className={cn(
+            "py-2.5 px-3 border-b-2 font-semibold transition-colors whitespace-nowrap shrink-0",
+            activeTab === "referrals"
+              ? "border-[#8B1E1E] text-[#8B1E1E]"
+              : "border-transparent text-slate-500 hover:text-slate-900"
+          )}
+        >
+          Referrals
         </button>
       </div>
 
@@ -1246,6 +1272,17 @@ export function LeadDetailsSheet({
               </div>
             )}
           </div>
+        )}
+
+        {/* EMI CALCULATOR TAB */}
+        {activeTab === "emi" && <EmiCalculatorPanel />}
+
+        {/* REFERRALS TAB */}
+        {activeTab === "referrals" && (
+          <ReferralsTab
+            lead={lead}
+            onViewRelatedLead={onViewRelatedLead}
+          />
         )}
       </SheetContent>
 

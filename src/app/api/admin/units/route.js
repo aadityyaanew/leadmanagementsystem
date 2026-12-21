@@ -40,7 +40,10 @@ export async function GET() {
     const db = getDbPool();
     const [rows] = await db.query(
       `SELECT u.*, usr.name AS head_name,
-        (SELECT COUNT(*) FROM users c WHERE c.unit_id = u.id AND c.role = 'Counsellor' AND c.is_active = 1) AS eligible_counsellors_count
+        (SELECT COUNT(*) FROM users c
+         WHERE c.is_active = 1
+           AND c.role IN ('Counsellor', 'UnitHead')
+           AND (c.unit_id = u.id OR c.id = u.head_user_id)) AS eligible_counsellors_count
        FROM units u 
        LEFT JOIN users usr ON u.head_user_id = usr.id 
        ORDER BY u.name ASC`

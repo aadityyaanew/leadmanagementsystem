@@ -30,6 +30,8 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { EmiCalculatorPanel } from "@/components/common/EmiCalculatorModal";
+import { ReferralsTab } from "./ReferralsTab";
 import {
   LEAD_STATUSES,
   STATUS_COLOR_PRESETS,
@@ -717,6 +719,14 @@ export function DesktopLeadDetailView({
                 { id: "details", label: "Lead Details" },
                 { id: "tasks", label: "Tasks", count: followUps.length },
                 { id: "notes", label: "Notes", count: notes.length },
+                { id: "emi", label: "EMI Calculator" },
+                {
+                  id: "referrals",
+                  label: "Referrals",
+                  count: allLeads.filter(
+                    (l) => l.referred_by_lead_id === lead.id
+                  ).length,
+                },
               ].map((t) => {
                 const isActive = activeTab === t.id;
                 return (
@@ -1032,6 +1042,21 @@ export function DesktopLeadDetailView({
                   </div>
                 )}
               </div>
+            )}
+
+            {activeTab === "emi" && (
+              <div className="max-w-3xl">
+                <EmiCalculatorPanel />
+              </div>
+            )}
+
+            {activeTab === "referrals" && (
+              <ReferralsTab
+                lead={lead}
+                collegeOptions={collegeOptions}
+                courseOptions={courseOptions}
+                onViewRelatedLead={onViewRelatedLead}
+              />
             )}
           </div>
         </main>

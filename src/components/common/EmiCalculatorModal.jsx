@@ -15,6 +15,400 @@ function formatINR(value) {
   }).format(num);
 }
 
+export function useEmiCalculator() {
+  const [fees, setFees] = useState("100000");
+  const [months, setMonths] = useState("12");
+  const [interestRate, setInterestRate] = useState("0");
+  const [interestType, setInterestType] = useState("flat"); // "flat" | "reducing"
+  const [processingFeeType, setProcessingFeeType] = useState("flat"); // "flat" | "percent"
+  const [processingFeeValue, setProcessingFeeValue] = useState("0");
+  const [processingFeeMode, setProcessingFeeMode] = useState("upfront"); // "upfront" | "monthly"
+  const [copied, setCopied] = useState(false);
+
+  const result = useMemo(() => {
+    const P = Math.max(0, Number(fees) || 0);
+    const n = Math.max(1, Math.floor(Number(months) || 1));
+    const rate = Math.max(0, Number(interestRate) || 0);
+    const procInput = Math.max(0, Number(processingFeeValue) || 0);
+
+    let monthlyEmi = 0;
+    let totalInterest = 0;
+
+    if (P > 0) {
+      if (rate <= 0) {
+        monthlyEmi = P / n;
+        totalInterest = 0;
+      } else if (interestType === "reducing") {
+        const r = rate / 12 / 100;
+        const factor = Math.pow(1 + r, n);
+        monthlyEmi = (P * r * factor) / (factor - 1);
+        totalInterest = monthlyEmi * n - P;
+      } else {
+        totalInterest = P * (rate / 100) * (n / 12);
+        monthlyEmi = (P + totalInterest) / n;
+      }
+    }
+
+    const processingFee =
+      P > 0
+        ? processingFeeType === "percent"
+          ? P * (procInput / 100)
+          : procInput
+        : 0;
+
+    const processingFeePerMonth =
+      processingFeeMode === "monthly" && processingFee > 0 ? processingFee / n : 0;
+    const baseMonthlyEmi = monthlyEmi;
+    const finalMonthlyEmi = baseMonthlyEmi + processingFeePerMonth;
+    const grandTotal = P + totalInterest + processingFee;
+    const firstPayment =
+      processingFeeMode === "upfront" ? finalMonthlyEmi + processingFee : finalMonthlyEmi;
+
+    return {
+      principal: P,
+      months: n,
+      rate,
+      baseMonthlyEmi,
+      monthlyEmi: finalMonthlyEmi,
+      processingFeePerMonth,
+      totalInterest,
+      processingFee,
+      grandTotal,
+      firstPayment,
+    };
+  }, [fees, months, interestRate, interestType, processingFeeType, processingFeeValue, processingFeeMode]);
+
+  const handleReset = () => {
+    setFees("100000");
+    setMonths("12");
+    setInterestRate("0");
+    setInterestType("flat");
+    setProcessingFeeType("flat");
+    setProcessingFeeValue("0");
+    setProcessingFeeMode("upfront");
+  };
+
+  const handleCopyQuote = async () => {
+    const lines = [
+      `EMI Breakdown (CompareDegree)`,
+      `Course Fees: ${formatINR(result.principal)}`,
+      `Tenure: ${result.months} months`,
+      result.rate > 0
+        ? `Interest (${result.rate}% p.a. ${interestType === "reducing" ? "Reducing" : "Flat"}): ${formatINR(result.totalInterest)}`
+        : `Interest: No-Cost EMI (₹0)`,
+      `Monthly EMI: ${formatINR(result.monthlyEmi)} / month`,
+    ];
+    if (result.processingFee > 0) {
+      if (processingFeeMode === "monthly") {
+        lines.push(
+          `Processing Fee (included in EMI): ${formatINR(result.processingFee)} (${formatINR(result.processingFeePerMonth)}/mo)`
+        );
+      } else {
+        lines.push(`Processing Fee (upfront one-time): ${formatINR(result.processingFee)}`);
+        lines.push(`First Payment (EMI + Fee): ${formatINR(result.firstPayment)}`);
+      }
+    }
+    lines.push(`Total Payable: ${formatINR(result.grandTotal)}`);
+
+    try {
+      await navigator.clipboard.writeText(lines.join("\n"));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {}
+  };
+
+  return {
+    fees,
+    setFees,
+    months,
+    setMonths,
+    interestRate,
+    setInterestRate,
+    interestType,
+    setInterestType,
+    processingFeeType,
+    setProcessingFeeType,
+    processingFeeValue,
+    setProcessingFeeValue,
+    processingFeeMode,
+    setProcessingFeeMode,
+    copied,
+    result,
+    handleReset,
+    handleCopyQuote,
+  };
+}
+
+export function EmiCalculatorPanel({ className = "" }) {
+  const {
+    fees,
+    setFees,
+    months,
+    setMonths,
+    interestRate,
+    setInterestRate,
+    interestType,
+    setInterestType,
+    processingFeeType,
+    setProcessingFeeType,
+    processingFeeValue,
+    setProcessingFeeValue,
+    processingFeeMode,
+    setProcessingFeeMode,
+    copied,
+    result,
+    handleReset,
+    handleCopyQuote,
+  } = useEmiCalculator();
+
+  return (
+    <div className={`grid grid-cols-1 md:grid-cols-2 gap-5 ${className}`}>
+      {/* Inputs Column */}
+      <div className="space-y-3.5">
+        <div className="space-y-1">
+          <label className="text-xs font-semibold text-slate-700 block">
+            Total Course Fees (₹)
+          </label>
+          <input
+            type="number"
+            inputMode="decimal"
+            min="0"
+            step="100"
+            value={fees}
+            onChange={(e) => setFees(e.target.value)}
+            placeholder="e.g. 120000"
+            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#8B1E1E]/25 focus:border-[#8B1E1E]"
+          />
+        </div>
+
+        <div className="space-y-1">
+          <label className="text-xs font-semibold text-slate-700 block">
+            Total EMI Months
+          </label>
+          <input
+            type="number"
+            inputMode="numeric"
+            min="1"
+            max="120"
+            value={months}
+            onChange={(e) => setMonths(e.target.value)}
+            placeholder="e.g. 12"
+            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#8B1E1E]/25 focus:border-[#8B1E1E]"
+          />
+          <div className="flex flex-wrap gap-1.5 pt-1">
+            {QUICK_MONTHS.map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setMonths(String(m))}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                  Number(months) === m
+                    ? "bg-[#8B1E1E] text-white border-[#8B1E1E]"
+                    : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+                }`}
+              >
+                {m}m
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="space-y-1">
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-semibold text-slate-700">
+              Interest Rate (% p.a.)
+            </label>
+            <span className="text-[10px] text-slate-400 font-medium">
+              0 = No-Cost EMI
+            </span>
+          </div>
+          <input
+            type="number"
+            inputMode="decimal"
+            min="0"
+            max="60"
+            step="0.1"
+            value={interestRate}
+            onChange={(e) => setInterestRate(e.target.value)}
+            placeholder="0"
+            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#8B1E1E]/25 focus:border-[#8B1E1E]"
+          />
+          {Number(interestRate) > 0 && (
+            <div className="grid grid-cols-2 p-1 bg-slate-100 rounded-xl border border-slate-200/70 mt-1">
+              <button
+                type="button"
+                onClick={() => setInterestType("flat")}
+                className={`py-1.5 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
+                  interestType === "flat"
+                    ? "bg-white text-[#8B1E1E] shadow-xs"
+                    : "text-slate-500 hover:text-slate-700"
+                }`}
+              >
+                Flat Rate
+              </button>
+              <button
+                type="button"
+                onClick={() => setInterestType("reducing")}
+                className={`py-1.5 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
+                  interestType === "reducing"
+                    ? "bg-white text-[#8B1E1E] shadow-xs"
+                    : "text-slate-500 hover:text-slate-700"
+                }`}
+              >
+                Reducing Balance
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="space-y-1">
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-semibold text-slate-700">
+              Processing Fee (Optional)
+            </label>
+            <div className="inline-flex rounded-lg border border-slate-200 overflow-hidden text-[10px] font-semibold">
+              <button
+                type="button"
+                onClick={() => setProcessingFeeType("flat")}
+                className={`px-2 py-0.5 cursor-pointer ${
+                  processingFeeType === "flat"
+                    ? "bg-[#8B1E1E] text-white"
+                    : "bg-slate-50 text-slate-600"
+                }`}
+              >
+                ₹
+              </button>
+              <button
+                type="button"
+                onClick={() => setProcessingFeeType("percent")}
+                className={`px-2 py-0.5 cursor-pointer ${
+                  processingFeeType === "percent"
+                    ? "bg-[#8B1E1E] text-white"
+                    : "bg-slate-50 text-slate-600"
+                }`}
+              >
+                %
+              </button>
+            </div>
+          </div>
+          <input
+            type="number"
+            inputMode="decimal"
+            min="0"
+            step="0.1"
+            value={processingFeeValue}
+            onChange={(e) => setProcessingFeeValue(e.target.value)}
+            placeholder="0"
+            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#8B1E1E]/25 focus:border-[#8B1E1E]"
+          />
+          {Number(processingFeeValue) > 0 && (
+            <div className="grid grid-cols-2 p-1 bg-slate-100 rounded-xl border border-slate-200/70 mt-1">
+              <button
+                type="button"
+                onClick={() => setProcessingFeeMode("upfront")}
+                className={`py-1.5 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
+                  processingFeeMode === "upfront"
+                    ? "bg-white text-[#8B1E1E] shadow-xs"
+                    : "text-slate-500 hover:text-slate-700"
+                }`}
+              >
+                Upfront (One-time)
+              </button>
+              <button
+                type="button"
+                onClick={() => setProcessingFeeMode("monthly")}
+                className={`py-1.5 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
+                  processingFeeMode === "monthly"
+                    ? "bg-white text-[#8B1E1E] shadow-xs"
+                    : "text-slate-500 hover:text-slate-700"
+                }`}
+              >
+                Add in Monthly EMI
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Summary Column */}
+      <div className="flex flex-col justify-between gap-4">
+        <div className="space-y-3">
+          <div className="rounded-2xl bg-rose-50/80 border border-rose-200 p-4 text-center">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8B1E1E]">
+              Monthly EMI ({result.months} {result.months === 1 ? "month" : "months"})
+            </p>
+            <p className="text-3xl font-extrabold text-[#8B1E1E] mt-1 tracking-tight">
+              {formatINR(result.monthlyEmi)}
+            </p>
+            <p className="text-[11px] text-rose-700/80 mt-0.5">
+              {result.rate > 0
+                ? `${result.rate}% p.a. (${interestType === "reducing" ? "Reducing Balance" : "Flat Rate"})`
+                : "No-Cost EMI (0% Interest)"}
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 divide-y divide-slate-100 text-xs overflow-hidden">
+            <div className="flex items-center justify-between px-4 py-2.5 bg-white">
+              <span className="text-slate-500 font-medium">Course Fees (Principal)</span>
+              <span className="font-semibold text-slate-900">{formatINR(result.principal)}</span>
+            </div>
+            <div className="flex items-center justify-between px-4 py-2.5 bg-white">
+              <span className="text-slate-500 font-medium">Total Interest</span>
+              <span className="font-semibold text-slate-900">{formatINR(result.totalInterest)}</span>
+            </div>
+            {result.processingFee > 0 && (
+              <>
+                <div className="flex items-center justify-between px-4 py-2.5 bg-amber-50/50">
+                  <span className="text-amber-800 font-medium">
+                    Processing Fee {processingFeeType === "percent" ? `(${processingFeeValue}%)` : ""} · {processingFeeMode === "monthly" ? "In EMI" : "Upfront"}
+                  </span>
+                  <span className="font-semibold text-amber-900">{formatINR(result.processingFee)}</span>
+                </div>
+                {processingFeeMode === "monthly" ? (
+                  <div className="flex items-center justify-between px-4 py-2.5 bg-amber-50/30">
+                    <span className="text-slate-600 font-medium">Base EMI + Fee / month</span>
+                    <span className="font-bold text-slate-900">
+                      {formatINR(result.baseMonthlyEmi)} + {formatINR(result.processingFeePerMonth)}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-between px-4 py-2.5 bg-amber-50/30">
+                    <span className="text-slate-600 font-medium">First Payment (EMI + Fee)</span>
+                    <span className="font-bold text-slate-900">{formatINR(result.firstPayment)}</span>
+                  </div>
+                )}
+              </>
+            )}
+            <div className="flex items-center justify-between px-4 py-3 bg-slate-50">
+              <span className="text-slate-800 font-bold">Total Payable</span>
+              <span className="text-sm font-extrabold text-slate-900">{formatINR(result.grandTotal)}</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 pt-1">
+          <button
+            type="button"
+            onClick={handleReset}
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Reset
+          </button>
+          <button
+            type="button"
+            onClick={handleCopyQuote}
+            className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#8B1E1E] text-white text-xs font-semibold hover:bg-[#6d1414] transition-colors shadow-sm cursor-pointer"
+          >
+            {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+            {copied ? "Copied Quote!" : "Copy EMI Quote"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function EmiCalculatorModal({ open, onClose }) {
   const [mounted, setMounted] = useState(false);
   const [activeTab, setActiveTab] = useState("inputs"); // "inputs" | "summary" (mobile only)

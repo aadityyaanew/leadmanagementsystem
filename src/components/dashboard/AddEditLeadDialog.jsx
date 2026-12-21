@@ -107,16 +107,72 @@ export function AddEditLeadDialog({
     return matched.length > 0 ? matched.map((c) => c.name) : options.courses;
   }, [formData.college, options]);
 
-  // Unit Head can only punch leads for counsellors in their own unit
+  // Admin:
+  //   - Without a unit selected: only Admins (incl. themselves) can be assigned.
+  //   - With a unit selected: Admins + Unit Heads & Counsellors from that unit.
+  // Unit Head: themselves and counsellors in their own unit.
   const availableCounsellors = useMemo(() => {
-    if (isUnitHead && session?.unit_id) {
-      const filtered = options.rawCounsellors.filter(
-        (c) => Number(c.unit_id) === Number(session.unit_id)
+    const raw = options.rawCounsellors || [];
+    if (isUnitHead) {
+      const ownUnitId = Number(session?.unit_id || 0);
+      const ownId = Number(session?.id || 0);
+      const filtered = raw.filter(
+        (c) =>
+          (ownId && Number(c.id) === ownId) ||
+          (session?.name && c.name === session.name) ||
+          (ownUnitId &&
+            Number(c.unit_id) === ownUnitId &&
+            (!c.role || c.role === "Counsellor"))
       );
-      return filtered.length > 0 ? filtered.map((c) => c.name) : options.counsellors;
+      if (
+        session?.name &&
+        !filtered.some((c) => c.name === session.name)
+      ) {
+        filtered.unshift({
+          id: ownId || "self",
+          name: session.name,
+          role: "UnitHead",
+          unit_id: ownUnitId || null,
+        });
+      }
+      return filtered;
     }
-    return options.counsellors;
-  }, [isUnitHead, session, options]);
+
+    const baseList =
+      raw.length > 0
+        ? [...raw]
+        : options.counsellors.map((name) => ({ name, role: "Counsellor" }));
+
+    if (
+      isAdmin &&
+      session?.name &&
+      !baseList.some((c) => c.name === session.name)
+    ) {
+      baseList.unshift({
+        id: session.id || "self",
+        name: session.name,
+        role: "Admin",
+        unit_id: null,
+      });
+    }
+
+    if (isAdmin) {
+      if (!formData.center) {
+        return baseList.filter((c) => c.role === "Admin");
+      }
+      const selectedUnitObj = (options.rawUnits || []).find(
+        (u) => u.name === formData.center
+      );
+      const selectedUnitId = Number(selectedUnitObj?.id || 0);
+      return baseList.filter(
+        (c) =>
+          c.role === "Admin" ||
+          (selectedUnitId && Number(c.unit_id) === selectedUnitId)
+      );
+    }
+
+    return baseList;
+  }, [isAdmin, isUnitHead, session, options, formData.center]);
 
   // Unit options: Unit Head can only punch lead in their own unit only
   const availableUnits = useMemo(() => {
@@ -193,6 +249,18 @@ export function AddEditLeadDialog({
     }
     if (!formData.email.trim() || !formData.email.includes("@")) {
       errs.email = "Valid email address is required";
+    }
+    if (isAdmin && formData.counsellor && !formData.center) {
+      const selectedAssignee = (options.rawCounsellors || []).find(
+        (c) => c.name === formData.counsellor
+      );
+      const isAssigneeAdmin =
+        selectedAssignee?.role === "Admin" ||
+        (session?.name && formData.counsellor === session.name);
+      if (!isAssigneeAdmin) {
+        errs.center =
+          "Please select a unit before assigning a Unit Head or Counsellor.";
+      }
     }
     setErrors(errs);
     return Object.keys(errs).length === 0;
@@ -480,7 +548,31 @@ export function AddEditLeadDialog({
                 ) : (
                   <Select
                     value={formData.center}
-                    onChange={(e) => handleChange("center", e.target.value)}
+                    onChange={(e) => {
+                      const nextCenter = e.target.value;
+                      handleChange("center", nextCenter);
+                      if (isAdmin && formData.counsellor) {
+                        const selectedAssignee = (options.rawCounsellors || []).find(
+                          (c) => c.name === formData.counsellor
+                        );
+                        const isAssigneeAdmin =
+                          selectedAssignee?.role === "Admin" ||
+                          (session?.name && formData.counsellor === session.name);
+                        if (!isAssigneeAdmin) {
+                          const nextUnitObj = (options.rawUnits || []).find(
+                            (u) => u.name === nextCenter
+                          );
+                          const nextUnitId = Number(nextUnitObj?.id || 0);
+                          if (
+                            !nextCenter ||
+                            !nextUnitId ||
+                            Number(selectedAssignee?.unit_id) !== nextUnitId
+                          ) {
+                            handleChange("counsellor", "");
+                          }
+                        }
+                      }
+                    }}
                   >
                     <option value="">-- Select Unit --</option>
                     {availableUnits.map((c) => (
@@ -492,6 +584,9 @@ export function AddEditLeadDialog({
                       <option value="" disabled>No units in database</option>
                     )}
                   </Select>
+                )}
+                {errors.center && (
+                  <p className="text-rose-600 text-xs mt-1">{errors.center}</p>
                 )}
               </div>
             )}
@@ -507,15 +602,37 @@ export function AddEditLeadDialog({
                   onChange={(e) => handleChange("counsellor", e.target.value)}
                 >
                   <option value="">-- Select Counsellor --</option>
-                  {availableCounsellors.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
+                  {availableCounsellors.map((c) => {
+                    const name = typeof c === "string" ? c : c.name;
+                    const role = typeof c === "string" ? "" : c.role;
+                    const isSelf = Boolean(session?.name && name === session.name);
+                    const suffix = isSelf
+                      ? role === "Admin"
+                        ? " (Admin · You)"
+                        : role === "UnitHead"
+                        ? " (Unit Head · You)"
+                        : " (You)"
+                      : role === "Admin"
+                      ? " (Admin)"
+                      : role === "UnitHead"
+                      ? " (Unit Head)"
+                      : "";
+                    return (
+                      <option key={`${role}-${name}`} value={name}>
+                        {name}
+                        {suffix}
+                      </option>
+                    );
+                  })}
                   {availableCounsellors.length === 0 && (
                     <option value="" disabled>No counsellors available</option>
                   )}
                 </Select>
+                {isAdmin && !formData.center && (
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    Select a unit to assign a Unit Head or Counsellor. Without a unit, only Admins can own the lead.
+                  </p>
+                )}
               </div>
             )}
 

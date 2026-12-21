@@ -7,17 +7,17 @@ import {
 let lastReminderCheckAt = 0;
 
 /**
- * Finds fresh leads ("New Lead") added >= `minutesThreshold` minutes ago
- * (within the last 24 hours) that have no logged calls or follow-ups yet,
- * and sends a single reminder email to the owner (or Unit Head if unassigned)
- * with active Super Admin(s) in BCC.
+ * Finds fresh leads ("New Lead") created between `minutesThreshold` and `maxMinutes`
+ * ago (default: 15–20 mins, i.e., the 16th–20th minute window) that have no logged
+ * calls or follow-ups yet, and sends a single reminder email to the lead owner
+ * (or Unit Head if unassigned) with active Super Admin(s) in BCC.
  */
 export async function checkAndSendUncalledLeadReminders(
   db,
-  { minutesThreshold = 15, force = false } = {}
+  { minutesThreshold = 15, maxMinutes = 20, force = false } = {}
 ) {
   const now = Date.now();
-  if (!force && now - lastReminderCheckAt < 60000) {
+  if (!force && now - lastReminderCheckAt < 30000) {
     return { skipped: true, reason: "throttled", checked: 0, remindersSent: 0 };
   }
   lastReminderCheckAt = now;
@@ -32,14 +32,14 @@ export async function checkAndSendUncalledLeadReminders(
        WHERE l.reminder_sent_at IS NULL
          AND l.status = 'New Lead'
          AND l.created_at <= DATE_SUB(NOW(), INTERVAL ? MINUTE)
-         AND l.created_at >= DATE_SUB(NOW(), INTERVAL 24 HOUR)
+         AND l.created_at >= DATE_SUB(NOW(), INTERVAL ? MINUTE)
          AND (l.followUps IS NULL OR l.followUps = '[]' OR l.followUps = '')
          AND NOT EXISTS (
            SELECT 1 FROM call_logs c WHERE c.lead_id = l.id
          )
        ORDER BY l.created_at ASC
        LIMIT 25`,
-      [minutesThreshold]
+      [minutesThreshold, maxMinutes]
     );
 
     if (pendingLeads.length === 0) {
