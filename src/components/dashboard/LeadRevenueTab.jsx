@@ -57,6 +57,8 @@ export function LeadRevenueTab({ lead, collegeOptions = [], courseOptions = [], 
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [actingId, setActingId] = useState(null);
+  const [confirmApproveId, setConfirmApproveId] = useState(null);
+  const [cancellingId, setCancellingId] = useState(null);
   const [rejectingId, setRejectingId] = useState(null);
   const [rejectionReason, setRejectionReason] = useState("");
 
@@ -153,13 +155,16 @@ export function LeadRevenueTab({ lead, collegeOptions = [], courseOptions = [], 
           id,
           action,
           admission_approved: action === "approve" ? 1 : 0,
-          rejection_reason: action === "reject" ? rejectionReason.trim() : undefined,
+          rejection_reason:
+            action === "reject" || action === "cancel" ? rejectionReason.trim() : undefined,
         }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
         throw new Error(data.error || "Failed to update revenue status");
       }
+      setConfirmApproveId(null);
+      setCancellingId(null);
       setRejectingId(null);
       setRejectionReason("");
       await loadRevenues();
@@ -167,10 +172,17 @@ export function LeadRevenueTab({ lead, collegeOptions = [], courseOptions = [], 
         onApproved?.(lead?.id);
       }
       addToast({
-        title: action === "approve" ? "Approved & Locked" : "Rejected",
+        title:
+          action === "approve"
+            ? "Approved & Locked"
+            : action === "cancel"
+            ? "Cancelled / Refunded"
+            : "Rejected",
         description:
           action === "approve"
             ? "Admission & revenue approved — lead status is now locked and counted in Achievements."
+            : action === "cancel"
+            ? "Approved revenue cancelled and removed from Achievements."
             : "Revenue submission marked as rejected.",
         type: action === "approve" ? "success" : "info",
       });
@@ -205,6 +217,13 @@ export function LeadRevenueTab({ lead, collegeOptions = [], courseOptions = [], 
       return (
         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
           <CheckCircle2 className="h-3 w-3" /> Approved
+        </span>
+      );
+    }
+    if (status === "Cancelled") {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-300">
+          <XCircle className="h-3 w-3" /> Cancelled / Refunded
         </span>
       );
     }
@@ -545,6 +564,11 @@ export function LeadRevenueTab({ lead, collegeOptions = [], courseOptions = [], 
                           Reason: {r.rejection_reason}
                         </div>
                       )}
+                      {r.status === "Cancelled" && r.rejection_reason && (
+                        <div className="text-[11px] text-slate-600 mt-1">
+                          Refund/Cancel note: {r.rejection_reason}
+                        </div>
+                      )}
                     </div>
 
                     {canDelete && (
@@ -559,6 +583,56 @@ export function LeadRevenueTab({ lead, collegeOptions = [], courseOptions = [], 
                       </button>
                     )}
                   </div>
+
+                  {/* Admin Cancel / Refund Control for Approved Revenue */}
+                  {isAdmin && r.status === "Approved" && (
+                    <div className="pt-2 border-t border-slate-100">
+                      {cancellingId === r.id ? (
+                        <div className="flex flex-col sm:flex-row gap-2">
+                          <input
+                            type="text"
+                            value={rejectionReason}
+                            onChange={(e) => setRejectionReason(e.target.value)}
+                            placeholder="Refund / cancellation reason (optional)"
+                            className="flex-1 h-8 px-2.5 rounded-lg border border-amber-300 text-xs focus:outline-none focus:ring-1 focus:ring-amber-400"
+                          />
+                          <div className="flex gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleDecision(r.id, "cancel")}
+                              disabled={actingId === r.id}
+                              className="px-3 h-8 rounded-lg bg-amber-600 text-white text-xs font-semibold hover:bg-amber-700 cursor-pointer"
+                            >
+                              Confirm Cancel / Refund
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCancellingId(null);
+                                setRejectionReason("");
+                              }}
+                              className="px-2.5 h-8 rounded-lg border border-slate-200 text-xs text-slate-600 hover:bg-slate-50 cursor-pointer"
+                            >
+                              Back
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRejectionReason("");
+                            setCancellingId(r.id);
+                          }}
+                          disabled={actingId === r.id}
+                          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg border border-amber-200 bg-amber-50 text-amber-800 text-[11px] font-semibold hover:bg-amber-100 transition-colors cursor-pointer"
+                        >
+                          <XCircle className="h-3.5 w-3.5" />
+                          Cancel / Refund
+                        </button>
+                      )}
+                    </div>
+                  )}
 
                   {/* Admin Approve / Reject Controls */}
                   {isAdmin && r.status === "Pending" && (
@@ -593,11 +667,40 @@ export function LeadRevenueTab({ lead, collegeOptions = [], courseOptions = [], 
                             </button>
                           </div>
                         </div>
+                      ) : confirmApproveId === r.id ? (
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs text-emerald-900">
+                          <span>
+                            Confirm approval of <strong>{formatINR(r.amount_inr)}</strong> for{" "}
+                            <strong>{lead?.name || r.lead_id}</strong> ({r.intake} {r.intake_year})? Status will change to{" "}
+                            <strong>Admission Approved</strong> and lock for counsellors.
+                          </span>
+                          <div className="flex gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleDecision(r.id, "approve")}
+                              disabled={actingId === r.id}
+                              className="inline-flex items-center gap-1 px-3 h-8 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 cursor-pointer"
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              Confirm Approve
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmApproveId(null)}
+                              className="px-2.5 h-8 rounded-lg border border-slate-200 bg-white text-xs text-slate-600 hover:bg-slate-50 cursor-pointer"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </div>
                       ) : (
                         <div className="flex flex-wrap gap-2">
                           <button
                             type="button"
-                            onClick={() => handleDecision(r.id, "approve")}
+                            onClick={() => {
+                              setRejectingId(null);
+                              setConfirmApproveId(r.id);
+                            }}
                             disabled={actingId === r.id}
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition-colors cursor-pointer"
                           >
@@ -606,7 +709,10 @@ export function LeadRevenueTab({ lead, collegeOptions = [], courseOptions = [], 
                           </button>
                           <button
                             type="button"
-                            onClick={() => setRejectingId(r.id)}
+                            onClick={() => {
+                              setConfirmApproveId(null);
+                              setRejectingId(r.id);
+                            }}
                             disabled={actingId === r.id}
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-red-200 text-red-700 bg-red-50 text-xs font-semibold hover:bg-red-100 transition-colors cursor-pointer"
                           >

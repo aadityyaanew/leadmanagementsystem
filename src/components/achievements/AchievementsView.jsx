@@ -126,6 +126,8 @@ export function AchievementsView() {
   });
   const [savingTarget, setSavingTarget] = useState(false);
   const [actingId, setActingId] = useState(null);
+  const [confirmApproveId, setConfirmApproveId] = useState(null);
+  const [cancellingId, setCancellingId] = useState(null);
   const [rejectingId, setRejectingId] = useState(null);
   const [rejectionReason, setRejectionReason] = useState("");
 
@@ -223,24 +225,53 @@ export function AchievementsView() {
           id,
           action,
           admission_approved: action === "approve" ? 1 : 0,
-          rejection_reason: action === "reject" ? rejectionReason.trim() : undefined,
+          rejection_reason:
+            action === "reject" || action === "cancel" ? rejectionReason.trim() : undefined,
         }),
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
         throw new Error(json.error || "Action failed");
       }
+      setConfirmApproveId(null);
+      setCancellingId(null);
       setRejectingId(null);
       setRejectionReason("");
       await loadData();
       addToast({
-        title: action === "approve" ? "Approved & Counted" : "Rejected",
+        title:
+          action === "approve"
+            ? "Approved & Counted"
+            : action === "cancel"
+            ? "Cancelled / Refunded"
+            : "Rejected",
         description:
           action === "approve"
             ? "Admission & revenue approved — counted in Achievements."
+            : action === "cancel"
+            ? "Revenue cancelled and removed from Achievements."
             : "Revenue submission rejected.",
         type: action === "approve" ? "success" : "info",
       });
+    } catch (err) {
+      addToast({ title: "Error", description: err.message, type: "error" });
+    } finally {
+      setActingId(null);
+    }
+  };
+
+  const handleDeleteRevenue = async (id) => {
+    setActingId(id);
+    try {
+      const res = await fetch(`/api/crm/lead-revenue?id=${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || "Failed to delete revenue entry");
+      }
+      await loadData();
+      addToast({ title: "Deleted", description: "Revenue record permanently deleted.", type: "info" });
     } catch (err) {
       addToast({ title: "Error", description: err.message, type: "error" });
     } finally {
@@ -654,34 +685,68 @@ export function AchievementsView() {
                 pending.map((r) => (
                   <div
                     key={r.id}
-                    className="rounded-xl border border-amber-200/80 bg-amber-50/30 p-3.5 space-y-2.5"
+                    className="rounded-xl border border-amber-200/80 bg-amber-50/25 p-4 space-y-3"
                   >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div>
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-base font-extrabold text-slate-900">
-                            {formatINR(r.amount_inr)}
-                          </span>
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-800 border border-amber-200">
-                            Pending Approval
-                          </span>
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white text-slate-700 border border-slate-200">
-                            {r.intake} {r.intake_year}
-                          </span>
-                        </div>
-                        <div className="text-xs font-semibold text-slate-800 mt-1">
-                          {r.lead_name || r.lead_id} · {r.college} — {r.course}
-                        </div>
-                        <div className="text-[11px] text-slate-600 mt-0.5">
-                          {r.fees_type} · {r.payment_mode} · Unit: {r.unit_name || "—"} · Counsellor:{" "}
-                          {r.counsellor_name || "—"} · Submitted by {r.submitted_by_name || "—"} on{" "}
-                          {formatDate(r.created_at)}
-                        </div>
-                        {r.notes && (
-                          <div className="text-[11px] text-slate-600 mt-1">Note: {r.notes}</div>
-                        )}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-amber-200/60">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-lg font-extrabold text-slate-900">
+                          {formatINR(r.amount_inr)}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-800 border border-amber-200">
+                          Pending Approval
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-[#8B1E1E] border border-rose-200">
+                          {r.intake} {r.intake_year}
+                        </span>
                       </div>
+                      <span className="text-[11px] font-mono text-slate-500">
+                        {r.lead_id}
+                      </span>
                     </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+                      {[
+                        { label: "Lead Name", value: r.lead_name || r.lead_id },
+                        { label: "Mobile Number", value: r.lead_mobile || "—" },
+                        { label: "Email ID", value: r.lead_email || "—" },
+                        { label: "Current Status", value: r.lead_status || "—" },
+                        { label: "College", value: r.college || "—" },
+                        { label: "Course", value: r.course || "—" },
+                        { label: "Fees Type", value: r.fees_type || "—" },
+                        { label: "Payment Mode", value: r.payment_mode || "—" },
+                        { label: "Amount (INR)", value: formatINR(r.amount_inr) },
+                        { label: "Intake Batch", value: `${r.intake || "—"} ${r.intake_year || ""}`.trim() },
+                        { label: "Lead Owner (Counsellor)", value: r.counsellor_name || "Unassigned" },
+                        { label: "Unit Name", value: r.unit_name || "—" },
+                        {
+                          label: "Submitted By",
+                          value: `${r.submitted_by_name || "—"}${r.submitted_by_role ? ` (${r.submitted_by_role})` : ""}`,
+                        },
+                        { label: "Submitted On", value: formatDate(r.created_at) },
+                        { label: "Lead Source", value: r.lead_source || "—" },
+                      ].map((item) => (
+                        <div
+                          key={item.label}
+                          className="rounded-lg bg-white border border-slate-200/80 px-3 py-2"
+                        >
+                          <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                            {item.label}
+                          </div>
+                          <div className="font-semibold text-slate-800 mt-0.5 break-words">
+                            {item.value}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {r.notes && (
+                      <div className="rounded-lg bg-white border border-amber-200/70 px-3 py-2 text-xs">
+                        <div className="text-[10px] font-semibold uppercase tracking-wide text-amber-700">
+                          Remarks / Transaction Notes
+                        </div>
+                        <div className="text-slate-700 mt-0.5">{r.notes}</div>
+                      </div>
+                    )}
 
                     {isAdmin && (
                       <div className="pt-2 border-t border-amber-200/60">
@@ -715,11 +780,40 @@ export function AchievementsView() {
                               </button>
                             </div>
                           </div>
+                        ) : confirmApproveId === r.id ? (
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs text-emerald-900">
+                            <span>
+                              Confirm approval of <strong>{formatINR(r.amount_inr)}</strong> for{" "}
+                              <strong>{r.lead_name || r.lead_id}</strong> ({r.intake} {r.intake_year})? Status will be set to{" "}
+                              <strong>Admission Approved</strong> and counted in Achievements.
+                            </span>
+                            <div className="flex gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => handleDecision(r.id, "approve")}
+                                disabled={actingId === r.id}
+                                className="inline-flex items-center gap-1 px-3 h-8 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 cursor-pointer"
+                              >
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                                Confirm Approve
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmApproveId(null)}
+                                className="px-2.5 h-8 rounded-lg border border-slate-200 bg-white text-xs text-slate-600 cursor-pointer"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </div>
                         ) : (
                           <div className="flex flex-wrap gap-2">
                             <button
                               type="button"
-                              onClick={() => handleDecision(r.id, "approve")}
+                              onClick={() => {
+                                setRejectingId(null);
+                                setConfirmApproveId(r.id);
+                              }}
                               disabled={actingId === r.id}
                               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition-colors cursor-pointer"
                             >
@@ -728,7 +822,10 @@ export function AchievementsView() {
                             </button>
                             <button
                               type="button"
-                              onClick={() => setRejectingId(r.id)}
+                              onClick={() => {
+                                setConfirmApproveId(null);
+                                setRejectingId(r.id);
+                              }}
                               disabled={actingId === r.id}
                               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-red-200 text-red-700 bg-red-50 text-xs font-semibold hover:bg-red-100 transition-colors cursor-pointer"
                             >
@@ -770,6 +867,7 @@ export function AchievementsView() {
                   <th className="py-2.5 px-4 font-semibold">Counsellor / Unit</th>
                   <th className="py-2.5 px-4 font-semibold text-right">Amount</th>
                   <th className="py-2.5 px-4 font-semibold">Approved On</th>
+                  {isAdmin && <th className="py-2.5 px-4 font-semibold text-right">Actions</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -800,6 +898,62 @@ export function AchievementsView() {
                       {formatINR(r.amount_inr)}
                     </td>
                     <td className="py-3 px-4 text-slate-600">{formatDate(r.approved_at)}</td>
+                    {isAdmin && (
+                      <td className="py-3 px-4 text-right">
+                        {cancellingId === r.id ? (
+                          <div className="inline-flex items-center gap-1.5 justify-end">
+                            <input
+                              type="text"
+                              value={rejectionReason}
+                              onChange={(e) => setRejectionReason(e.target.value)}
+                              placeholder="Refund reason"
+                              className="w-32 h-7 px-2 rounded border border-amber-300 text-[11px]"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleDecision(r.id, "cancel")}
+                              disabled={actingId === r.id}
+                              className="px-2 h-7 rounded bg-amber-600 text-white text-[10px] font-semibold cursor-pointer"
+                            >
+                              Confirm
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCancellingId(null);
+                                setRejectionReason("");
+                              }}
+                              className="px-1.5 h-7 rounded border border-slate-200 text-[10px] text-slate-600 cursor-pointer"
+                            >
+                              No
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRejectionReason("");
+                                setCancellingId(r.id);
+                              }}
+                              disabled={actingId === r.id}
+                              className="px-2 py-1 rounded border border-amber-200 bg-amber-50 text-amber-800 text-[10px] font-semibold hover:bg-amber-100 cursor-pointer"
+                            >
+                              Cancel / Refund
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteRevenue(r.id)}
+                              disabled={actingId === r.id}
+                              className="p-1 rounded text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
+                              title="Delete revenue record"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        )}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

@@ -238,8 +238,8 @@ export async function PATCH(request) {
     if (!Number.isFinite(id) || id <= 0) {
       return NextResponse.json({ success: false, error: "Valid id is required" }, { status: 400 });
     }
-    if (action !== "approve" && action !== "reject") {
-      return NextResponse.json({ success: false, error: "action must be 'approve' or 'reject'" }, { status: 400 });
+    if (action !== "approve" && action !== "reject" && action !== "cancel") {
+      return NextResponse.json({ success: false, error: "action must be 'approve', 'reject', or 'cancel'" }, { status: 400 });
     }
 
     const [rows] = await db.query("SELECT * FROM lead_revenues WHERE id = ? LIMIT 1", [id]);
@@ -280,6 +280,33 @@ export async function PATCH(request) {
         date: new Date().toISOString(),
         event: admissionApproved ? "Admission & Revenue Approved" : "Revenue Approved",
         detail: `₹${Number(record.amount_inr).toLocaleString("en-IN")} (${record.fees_type} · ${record.payment_mode}) · ${record.intake} ${record.intake_year}${admissionApproved ? " — counted in Achievements" : ""}`,
+        actor: session.name || "Super Admin",
+      });
+    } else if (action === "cancel") {
+      const cancelNote = rejectionReason || "Cancelled / Refunded by Admin";
+      await db.query(
+        `UPDATE lead_revenues
+         SET status = 'Cancelled',
+             admission_approved = 0,
+             approved_by_id = ?,
+             approved_by_name = ?,
+             rejection_reason = ?
+         WHERE id = ?`,
+        [session.id, session.name || "Super Admin", cancelNote, id]
+      );
+
+      const [remainingApproved] = await db.query(
+        "SELECT COUNT(*) AS cnt FROM lead_revenues WHERE lead_id = ? AND status = 'Approved' AND admission_approved = 1",
+        [record.lead_id]
+      );
+      if (Number(remainingApproved[0]?.cnt || 0) === 0) {
+        await db.query("UPDATE leads SET revenue_locked = 0 WHERE id = ?", [record.lead_id]);
+      }
+
+      await appendLeadTimeline(db, record.lead_id, {
+        date: new Date().toISOString(),
+        event: "Revenue Cancelled / Refunded",
+        detail: `₹${Number(record.amount_inr).toLocaleString("en-IN")} (${record.intake} ${record.intake_year}) — ${cancelNote}`,
         actor: session.name || "Super Admin",
       });
     } else {

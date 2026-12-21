@@ -87,7 +87,15 @@ export async function GET(request) {
 
     const whereSql = where.length > 0 ? `WHERE ${where.join(" AND ")}` : "";
     const [allRows] = await db.query(
-      `SELECT * FROM lead_revenues ${whereSql} ORDER BY COALESCE(approved_at, created_at) DESC, id DESC`,
+      `SELECT lr.*,
+              l.mobile AS lead_mobile,
+              l.email AS lead_email,
+              l.status AS lead_status,
+              l.source AS lead_source
+       FROM lead_revenues lr
+       LEFT JOIN leads l ON lr.lead_id = l.id
+       ${whereSql.replace(/\b(unit_id|submitted_by_id|counsellor_id|counsellor_name)\b/g, "lr.$1")}
+       ORDER BY COALESCE(lr.approved_at, lr.created_at) DESC, lr.id DESC`,
       params
     );
 
