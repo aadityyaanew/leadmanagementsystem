@@ -111,7 +111,6 @@ export function CRMPage({ embedded = false }) {
     college: true,
     course: true,
     leadType: false,
-    center: true,
     counsellor: true,
     status: true,
   });
@@ -127,6 +126,37 @@ export function CRMPage({ embedded = false }) {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingLead, setEditingLead] = useState(null);
   const [viewingLead, setViewingLead] = useState(null);
+
+  const syncLeadUrl = useCallback((leadId) => {
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    if (leadId) {
+      url.searchParams.set("lead", String(leadId));
+    } else {
+      url.searchParams.delete("lead");
+    }
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+  }, []);
+
+  const openLeadView = useCallback((lead) => {
+    setViewingLead(lead);
+    syncLeadUrl(lead?.id || null);
+  }, [syncLeadUrl]);
+
+  const closeLeadView = useCallback(() => {
+    setViewingLead(null);
+    syncLeadUrl(null);
+  }, [syncLeadUrl]);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || viewingLead || leads.length === 0) return;
+    const leadParam = new URLSearchParams(window.location.search).get("lead");
+    if (!leadParam) return;
+    const matched = leads.find((l) => String(l.id) === String(leadParam));
+    if (matched) {
+      queueMicrotask(() => setViewingLead(matched));
+    }
+  }, [leads, viewingLead]);
 
   const activeViewingLead = useMemo(() => {
     if (!viewingLead) return null;
@@ -187,6 +217,20 @@ export function CRMPage({ embedded = false }) {
       .catch(() => {});
     return () => { isMounted = false; };
   }, []);
+
+  useEffect(() => {
+    if (!importFile) return;
+    let isMounted = true;
+    fetch("/api/crm/options")
+      .then((res) => res.json())
+      .then((data) => {
+        if (isMounted && data.success && Array.isArray(data.rawCounsellors)) {
+          setAvailableCounsellors(data.rawCounsellors);
+        }
+      })
+      .catch(() => {});
+    return () => { isMounted = false; };
+  }, [importFile]);
 
   // Count unassigned leads within current role's visible scope
   const unassignedCount = useMemo(() => {
@@ -364,6 +408,40 @@ export function CRMPage({ embedded = false }) {
     [updateLead, addToast]
   );
 
+  const handleTransferLead = useCallback(
+    async (leadId, { unit, counsellor }) => {
+      if (currentRoleKey !== "ADMIN") return;
+      const nextUnitId = unit?.id ? Number(unit.id) : null;
+      const nextCenter = unit?.name || null;
+      const nextCounsellor = counsellor?.name || "Unassigned";
+      const nextCounsellorId = counsellor?.id ? Number(counsellor.id) : null;
+
+      await updateLead(leadId, {
+        unit_id: nextUnitId,
+        center: nextCenter,
+        counsellor: nextCounsellor,
+        counsellor_id: nextCounsellorId,
+      });
+
+      addToast({
+        title: "Lead Transferred",
+        description: `${nextCenter || "Unit"} · ${nextCounsellor}`,
+        type: "success",
+      });
+
+      if (viewingLead && viewingLead.id === leadId) {
+        setViewingLead((prev) => ({
+          ...prev,
+          unit_id: nextUnitId,
+          center: nextCenter,
+          counsellor: nextCounsellor,
+          counsellor_id: nextCounsellorId,
+        }));
+      }
+    },
+    [currentRoleKey, updateLead, addToast, viewingLead]
+  );
+
   const handleQuickUnitChange = useCallback(
     (leadId, unitObj) => {
       if (currentRoleKey !== "ADMIN") return;
@@ -418,10 +496,10 @@ export function CRMPage({ embedded = false }) {
         type: "error",
       });
       if (viewingLead && viewingLead.id === deleteConfirmData.lead.id) {
-        setViewingLead(null);
+        closeLeadView();
       }
     }
-  }, [deleteConfirmData, selectedIds, bulkDeleteLeads, deleteLead, addToast, viewingLead]);
+  }, [deleteConfirmData, selectedIds, bulkDeleteLeads, deleteLead, addToast, viewingLead, closeLeadView]);
 
   const handleQuickContact = useCallback((lead, type) => {
     setContactModalData({
@@ -466,6 +544,24 @@ export function CRMPage({ embedded = false }) {
       addToast({
         title: "Bulk Counsellor Assigned",
         description: `Assigned ${selectedIds.length} leads to ${counsellorName}.`,
+        type: "success",
+      });
+      setSelectedIds([]);
+    },
+    [bulkAssignCounsellor, selectedIds, addToast]
+  );
+
+  const handleBulkTransfer = useCallback(
+    ({ unit, counsellor }) => {
+      const nextCounsellor = counsellor?.name || "Unassigned";
+      bulkAssignCounsellor(selectedIds, nextCounsellor, {
+        unitId: unit?.id ? Number(unit.id) : null,
+        unitName: unit?.name || null,
+        counsellorId: counsellor?.id ? Number(counsellor.id) : null,
+      });
+      addToast({
+        title: "Bulk Leads Transferred",
+        description: `Transferred ${selectedIds.length} leads to ${unit?.name || "Unit"} · ${nextCounsellor}.`,
         type: "success",
       });
       setSelectedIds([]);
@@ -588,7 +684,8 @@ export function CRMPage({ embedded = false }) {
         unitIdentifier: targetUnitsList[0] || null,
         unitIdentifiers: targetUnitsList,
         mode: importMode,
-        counsellorNames: useCounsellorsOnly ? selectedImportCounsellors : [],
+        counsellorIds: useCounsellorsOnly ? selectedImportCounsellors : [],
+        counsellorNames: [],
       });
 
       setDistributionSummary(summary);
@@ -911,11 +1008,11 @@ export function CRMPage({ embedded = false }) {
             <button onClick={() => setPresetFilter("RECAPTURED")} className={`px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 flex items-center gap-1 ${presetFilter === "RECAPTURED" ? "bg-orange-600 text-white border-orange-600 font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}><RefreshCw className="h-3 w-3" />Recaptured ({recapturedCount})</button>
           </div>
           <TableToolbar searchQuery={searchQuery} onSearchChange={(val) => { setSearchQuery(val); setCurrentPage(1); }} filters={filters} onFilterChange={handleFilterChange} onResetFilters={handleResetFilters} columnsVisibility={columnsVisibility} onToggleColumn={handleToggleColumn} density={density} onDensityChange={setDensity} onExportCSV={() => handleExportCSV(false)} onImportCSV={handleImportCSV} onDistributeUnassigned={() => setIsDistributeModalOpen(true)} unassignedCount={unassignedCount} totalResultsCount={processedLeads.length} />
-          <LeadsTable leads={processedLeads} currentRoleKey={currentRoleKey} maskContact={maskContact} columnsVisibility={columnsVisibility} density={density} sortConfig={sortConfig} onSort={handleSort} selectedIds={selectedIds} onToggleSelectRow={handleToggleSelectRow} onToggleSelectAll={handleToggleSelectAll} onViewLead={(lead) => setViewingLead(lead)} onEditLead={(lead) => { setEditingLead(lead); setIsAddModalOpen(true); }} onDeleteLead={(lead) => setDeleteConfirmData({ open: true, lead, isBulk: false })} onQuickStatusChange={handleQuickStatusChange} onQuickCounsellorChange={handleQuickCounsellorChange} onQuickContact={handleQuickContact} canDelete={currentRole.permissions.canDeleteLeads} canAssignCounsellor={currentRole.permissions.canAssignCounsellor} currentPage={currentPage} pageSize={pageSize} onPageChange={setCurrentPage} onPageSizeChange={(newSize) => { setPageSize(newSize); setCurrentPage(1); }} />
+          <LeadsTable leads={processedLeads} currentRoleKey={currentRoleKey} maskContact={maskContact} columnsVisibility={columnsVisibility} density={density} sortConfig={sortConfig} onSort={handleSort} selectedIds={selectedIds} onToggleSelectRow={handleToggleSelectRow} onToggleSelectAll={handleToggleSelectAll} onViewLead={openLeadView} onEditLead={(lead) => { setEditingLead(lead); setIsAddModalOpen(true); }} onDeleteLead={(lead) => setDeleteConfirmData({ open: true, lead, isBulk: false })} onQuickStatusChange={handleQuickStatusChange} onQuickCounsellorChange={handleQuickCounsellorChange} onTransferLead={handleTransferLead} onQuickContact={handleQuickContact} canDelete={currentRole.permissions.canDeleteLeads} canAssignCounsellor={currentRole.permissions.canAssignCounsellor} currentPage={currentPage} pageSize={pageSize} onPageChange={setCurrentPage} onPageSizeChange={(newSize) => { setPageSize(newSize); setCurrentPage(1); }} />
         </div>
-        <BulkActionsBar selectedIds={selectedIds} onClearSelection={handleClearSelection} onBulkStatusChange={handleBulkStatusChange} onBulkAssignCounsellor={handleBulkAssignCounsellor} onBulkDelete={() => setDeleteConfirmData({ open: true, lead: null, isBulk: true })} onExportSelected={() => handleExportCSV(true)} canDelete={currentRole.permissions.canDeleteLeads} canAssign={currentRole.permissions.canAssignCounsellor} />
+        <BulkActionsBar selectedIds={selectedIds} onClearSelection={handleClearSelection} onBulkStatusChange={handleBulkStatusChange} onBulkAssignCounsellor={handleBulkAssignCounsellor} onBulkTransfer={handleBulkTransfer} onBulkDelete={() => setDeleteConfirmData({ open: true, lead: null, isBulk: true })} onExportSelected={() => handleExportCSV(true)} canDelete={currentRole.permissions.canDeleteLeads} canAssign={currentRole.permissions.canAssignCounsellor} />
         <AddEditLeadDialog open={isAddModalOpen} currentRoleKey={currentRoleKey} onOpenChange={(val) => { setIsAddModalOpen(val); if (!val) setEditingLead(null); }} editingLead={editingLead} onSave={handleSaveLead} checkDuplicate={checkDuplicate} />
-        <LeadDetailsSheet open={Boolean(activeViewingLead)} onOpenChange={(open) => { if (!open) setViewingLead(null); }} lead={activeViewingLead} onEditLead={(lead) => { setEditingLead(lead); setIsAddModalOpen(true); }} onDeleteLead={(lead) => setDeleteConfirmData({ open: true, lead, isBulk: false })} onStatusChange={handleQuickStatusChange} onCounsellorChange={handleQuickCounsellorChange} onAcademicChange={handleQuickAcademicChange} onUnitChange={handleQuickUnitChange} onMaskChange={handleQuickMaskChange} onAddFollowUp={handleLogInteraction} onAddNote={(leadId, noteText) => { addNote(leadId, noteText, currentRole.name); addToast({ title: "Note Added", description: "Internal note saved.", type: "info" }); }} onQuickContact={handleQuickContact} onViewRelatedLead={(related) => setViewingLead(related)} canDelete={currentRole.permissions.canDeleteLeads} canAssignCounsellor={currentRole.permissions.canAssignCounsellor} allLeads={leads} />
+        <LeadDetailsSheet open={Boolean(activeViewingLead)} onOpenChange={(open) => { if (!open) closeLeadView(); }} lead={activeViewingLead} onEditLead={(lead) => { setEditingLead(lead); setIsAddModalOpen(true); }} onDeleteLead={(lead) => setDeleteConfirmData({ open: true, lead, isBulk: false })} onStatusChange={handleQuickStatusChange} onCounsellorChange={handleQuickCounsellorChange} onTransferLead={handleTransferLead} onAcademicChange={handleQuickAcademicChange} onUnitChange={handleQuickUnitChange} onMaskChange={handleQuickMaskChange} onAddFollowUp={handleLogInteraction} onAddNote={(leadId, noteText) => { addNote(leadId, noteText, currentRole.name); addToast({ title: "Note Added", description: "Internal note saved.", type: "info" }); }} onQuickContact={handleQuickContact} onViewRelatedLead={openLeadView} canDelete={currentRole.permissions.canDeleteLeads} canAssignCounsellor={currentRole.permissions.canAssignCounsellor} allLeads={leads} />
         <QuickContactModal open={contactModalData.open} onOpenChange={(val) => setContactModalData((prev) => ({ ...prev, open: val }))} lead={contactModalData.lead} type={contactModalData.type} onLogInteraction={handleLogInteraction} />
         <DeleteConfirmDialog open={deleteConfirmData.open} onOpenChange={(val) => setDeleteConfirmData((prev) => ({ ...prev, open: val }))} targetLead={deleteConfirmData.lead} isBulk={deleteConfirmData.isBulk} count={selectedIds.length} onConfirm={handleDeleteLeadConfirm} />
       </>
@@ -1152,7 +1249,7 @@ export function CRMPage({ embedded = false }) {
             selectedIds={selectedIds}
             onToggleSelectRow={handleToggleSelectRow}
             onToggleSelectAll={handleToggleSelectAll}
-            onViewLead={(lead) => setViewingLead(lead)}
+            onViewLead={openLeadView}
             onEditLead={(lead) => {
               setEditingLead(lead);
               setIsAddModalOpen(true);
@@ -1166,6 +1263,7 @@ export function CRMPage({ embedded = false }) {
             }}
             onQuickStatusChange={handleQuickStatusChange}
             onQuickCounsellorChange={handleQuickCounsellorChange}
+            onTransferLead={handleTransferLead}
             onQuickContact={handleQuickContact}
             canDelete={currentRole.permissions.canDeleteLeads}
             canAssignCounsellor={currentRole.permissions.canAssignCounsellor}
@@ -1186,6 +1284,7 @@ export function CRMPage({ embedded = false }) {
         onClearSelection={handleClearSelection}
         onBulkStatusChange={handleBulkStatusChange}
         onBulkAssignCounsellor={handleBulkAssignCounsellor}
+        onBulkTransfer={handleBulkTransfer}
         onBulkDelete={() => {
           setDeleteConfirmData({
             open: true,
@@ -1215,7 +1314,7 @@ export function CRMPage({ embedded = false }) {
       <LeadDetailsSheet
         open={Boolean(activeViewingLead)}
         onOpenChange={(open) => {
-          if (!open) setViewingLead(null);
+          if (!open) closeLeadView();
         }}
         lead={activeViewingLead}
         onEditLead={(lead) => {
@@ -1231,6 +1330,7 @@ export function CRMPage({ embedded = false }) {
         }}
         onStatusChange={handleQuickStatusChange}
         onCounsellorChange={handleQuickCounsellorChange}
+        onTransferLead={handleTransferLead}
         onAcademicChange={handleQuickAcademicChange}
         onUnitChange={handleQuickUnitChange}
         onMaskChange={handleQuickMaskChange}
@@ -1244,7 +1344,7 @@ export function CRMPage({ embedded = false }) {
           });
         }}
         onQuickContact={handleQuickContact}
-        onViewRelatedLead={(related) => setViewingLead(related)}
+        onViewRelatedLead={openLeadView}
         canDelete={currentRole.permissions.canDeleteLeads}
         canAssignCounsellor={currentRole.permissions.canAssignCounsellor}
         allLeads={leads}
@@ -1349,22 +1449,51 @@ export function CRMPage({ embedded = false }) {
                     <p className="text-xs text-slate-400">No active counsellors found.</p>
                   ) : (
                     availableCounsellors.map((c) => {
-                      const checked = selectedImportCounsellors.includes(c.name);
+                      const checked = selectedImportCounsellors.includes(c.id);
+                      const fallbackUnit = availableUnits.find(
+                        (u) =>
+                          Number(u.id) === Number(c.unit_id) ||
+                          Number(u.head_user_id) === Number(c.id)
+                      );
+                      const unitLabel = c.unit_name || fallbackUnit?.name || "No Unit";
                       return (
-                        <label key={c.id || c.name} className="flex items-center gap-2 cursor-pointer text-xs text-slate-700">
+                        <label
+                          key={c.id}
+                          className="flex items-start gap-2 cursor-pointer text-xs text-slate-700 rounded-lg px-1.5 py-1 hover:bg-white transition-colors"
+                        >
                           <input
                             type="checkbox"
                             checked={checked}
                             onChange={() =>
                               setSelectedImportCounsellors((prev) =>
-                                prev.includes(c.name)
-                                  ? prev.filter((n) => n !== c.name)
-                                  : [...prev, c.name]
+                                prev.includes(c.id)
+                                  ? prev.filter((id) => id !== c.id)
+                                  : [...prev, c.id]
                               )
                             }
-                            className="h-3.5 w-3.5 rounded border-slate-300 text-[#8B1E1E] focus:ring-[#8B1E1E]"
+                            className="h-3.5 w-3.5 mt-0.5 shrink-0 rounded border-slate-300 text-[#8B1E1E] focus:ring-[#8B1E1E]"
                           />
-                          <span className="font-medium">{c.name}</span>
+                          <span className="min-w-0 flex-1">
+                            <span className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-medium text-slate-800">{c.name}</span>
+                              {c.role && (
+                                <span
+                                  className={`px-1.5 py-0.2 rounded text-[10px] font-semibold border ${
+                                    c.role === "Admin"
+                                      ? "bg-rose-50 text-[#8B1E1E] border-rose-200"
+                                      : c.role === "UnitHead"
+                                      ? "bg-purple-50 text-purple-700 border-purple-200"
+                                      : "bg-slate-100 text-slate-600 border-slate-200"
+                                  }`}
+                                >
+                                  {c.role === "UnitHead" ? "Unit Head" : c.role}
+                                </span>
+                              )}
+                            </span>
+                            <span className="block text-[11px] text-slate-500 truncate">
+                              {c.email || "No email"} · {unitLabel}
+                            </span>
+                          </span>
                         </label>
                       );
                     })

@@ -91,8 +91,7 @@ export function TableToolbar({
     college: "College",
     course: "Course",
     leadType: "Lead Type",
-    center: "Unit Name",
-    counsellor: "Counsellor Name",
+    counsellor: "Counsellor / Unit",
     status: "Lead Status",
   };
 

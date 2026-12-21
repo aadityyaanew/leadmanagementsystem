@@ -306,7 +306,9 @@ export async function initDatabase() {
         "ALTER TABLE leads ADD COLUMN referred_by_name VARCHAR(255) DEFAULT NULL",
         "ALTER TABLE leads ADD COLUMN visitor_id VARCHAR(64) DEFAULT NULL",
         "ALTER TABLE leads ADD INDEX idx_leads_visitor_id (visitor_id)",
+        "ALTER TABLE leads ADD COLUMN revenue_locked TINYINT(1) DEFAULT 0",
         "ALTER TABLE units ADD COLUMN allow_lead_email TINYINT(1) DEFAULT 0",
+        "ALTER TABLE units ADD COLUMN allow_lead_revenue TINYINT(1) DEFAULT 0",
       ]) {
         try {
           await db.query(colSql);
@@ -317,6 +319,63 @@ export async function initDatabase() {
           }
         }
       }
+
+      // Lead revenue submissions & Super Admin approval table (Achievements)
+      await db.query(`
+        CREATE TABLE IF NOT EXISTS lead_revenues (
+          id INT AUTO_INCREMENT PRIMARY KEY,
+          lead_id VARCHAR(64) NOT NULL,
+          lead_name VARCHAR(255) DEFAULT NULL,
+          unit_id INT DEFAULT NULL,
+          unit_name VARCHAR(255) DEFAULT NULL,
+          counsellor_id INT DEFAULT NULL,
+          counsellor_name VARCHAR(255) DEFAULT NULL,
+          college VARCHAR(255) NOT NULL,
+          course VARCHAR(255) NOT NULL,
+          fees_type VARCHAR(32) NOT NULL,
+          payment_mode VARCHAR(32) NOT NULL,
+          amount_inr DECIMAL(14,2) NOT NULL DEFAULT 0,
+          intake VARCHAR(32) NOT NULL,
+          intake_year INT NOT NULL,
+          notes TEXT DEFAULT NULL,
+          status VARCHAR(32) NOT NULL DEFAULT 'Pending',
+          admission_approved TINYINT(1) NOT NULL DEFAULT 0,
+          submitted_by_id INT DEFAULT NULL,
+          submitted_by_name VARCHAR(255) DEFAULT NULL,
+          submitted_by_role VARCHAR(32) DEFAULT NULL,
+          approved_by_id INT DEFAULT NULL,
+          approved_by_name VARCHAR(255) DEFAULT NULL,
+          approved_at DATETIME DEFAULT NULL,
+          rejection_reason TEXT DEFAULT NULL,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+          INDEX idx_rev_lead (lead_id),
+          INDEX idx_rev_status (status),
+          INDEX idx_rev_unit (unit_id),
+          INDEX idx_rev_intake (intake, intake_year),
+          INDEX idx_rev_approved_at (approved_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+      `);
+
+      // Monthly targets per counsellor (Admin sets -> Target vs Achievement)
+      await db.query(`
+        CREATE TABLE IF NOT EXISTS counsellor_targets (
+          id INT AUTO_INCREMENT PRIMARY KEY,
+          counsellor_id INT NOT NULL,
+          counsellor_name VARCHAR(255) DEFAULT NULL,
+          unit_id INT DEFAULT NULL,
+          unit_name VARCHAR(255) DEFAULT NULL,
+          period_month VARCHAR(7) NOT NULL,
+          target_revenue DECIMAL(14,2) NOT NULL DEFAULT 0,
+          target_admissions INT NOT NULL DEFAULT 0,
+          set_by_id INT DEFAULT NULL,
+          set_by_name VARCHAR(255) DEFAULT NULL,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+          UNIQUE KEY uniq_counsellor_month (counsellor_id, period_month),
+          INDEX idx_target_month (period_month)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+      `);
 
       // Ensure "Referral" source exists in sources table for reporting/filtering
       try {

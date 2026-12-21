@@ -660,20 +660,24 @@ export function useLeads() {
 
   // Bulk assign counsellor (persists to MySQL)
   const bulkAssignCounsellor = useCallback(
-    async (leadIds, counsellorName) => {
+    async (leadIds, counsellorName, meta = {}) => {
       const now = new Date().toISOString();
       const actor = getActorLabel(currentRole);
+      const { unitId = null, unitName = null, counsellorId = null } = meta || {};
       setLeads((prev) => {
         return prev.map((lead) => {
           if (!leadIds.includes(lead.id)) return lead;
           return {
             ...lead,
             counsellor: counsellorName,
+            ...(counsellorId !== null ? { counsellor_id: counsellorId } : {}),
+            ...(unitId !== null ? { unit_id: unitId } : {}),
+            ...(unitName !== null ? { center: unitName } : {}),
             timeline: [
               {
                 date: now,
                 event: "Lead Transferred (Bulk)",
-                detail: `Transferred from '${lead.counsellor || "Unassigned"}' to '${counsellorName}' via bulk action`,
+                detail: `Transferred from '${lead.counsellor || "Unassigned"}' to '${counsellorName}'${unitName ? ` (${unitName})` : ""} via bulk action`,
                 actor,
               },
               ...(lead.timeline || []),
@@ -690,6 +694,9 @@ export function useLeads() {
             action: "bulkAssignCounsellor",
             leadIds,
             counsellor: counsellorName,
+            counsellorId,
+            unitId,
+            unitName,
           }),
         });
       } catch (err) {
@@ -756,7 +763,10 @@ export function useLeads() {
 
   // Bulk Upload with Distribution Mode
   const uploadBulkLeads = useCallback(
-    async (leadsArray, { unitIdentifier, unitIdentifiers = [], mode = "distribute", counsellorNames = [] }) => {
+    async (
+      leadsArray,
+      { unitIdentifier, unitIdentifiers = [], mode = "distribute", counsellorIds = [], counsellorNames = [] }
+    ) => {
       try {
         const res = await fetch("/api/leads", {
           method: "POST",
@@ -767,6 +777,7 @@ export function useLeads() {
             unitIdentifier,
             unitIdentifiers,
             mode,
+            counsellorIds,
             counsellorNames,
           }),
         });

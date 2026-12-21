@@ -29,6 +29,8 @@ import { formatDate, formatRelativeTime, getInitials, cn } from "@/lib/utils";
 import { EmiCalculatorPanel } from "@/components/common/EmiCalculatorModal";
 import { ReferralsTab } from "./ReferralsTab";
 import { LeadEmailTab } from "./LeadEmailTab";
+import { LeadRevenueTab } from "./LeadRevenueTab";
+import { TransferLeadModal } from "./TransferLeadModal";
 import { DesktopLeadDetailView } from "./DesktopLeadDetailView";
 
 function subscribeMobileMedia(callback) {
@@ -61,6 +63,7 @@ export function LeadDetailsSheet({
   onDeleteLead,
   onStatusChange,
   onCounsellorChange,
+  onTransferLead,
   onAcademicChange,
   onUnitChange,
   onMaskChange,
@@ -79,6 +82,15 @@ export function LeadDetailsSheet({
     userRoleKey === "ADMIN" ||
     session?.role === "Admin" ||
     Boolean(session?.allow_lead_email);
+  const canUseRevenueTab =
+    currentRoleKey === "ADMIN" ||
+    userRoleKey === "ADMIN" ||
+    session?.role === "Admin" ||
+    Boolean(session?.allow_lead_revenue);
+  const [lockedLeadIds, setLockedLeadIds] = useState({});
+  const isRevenueLocked =
+    Number(lead?.revenue_locked) === 1 || Boolean(lockedLeadIds[lead?.id]);
+  const isStatusLocked = isRevenueLocked && currentRoleKey !== "ADMIN";
   const isMobile = useSyncExternalStore(
     subscribeMobileMedia,
     getIsMobileSnapshot,
@@ -94,6 +106,7 @@ export function LeadDetailsSheet({
   const [rawColleges, setRawColleges] = useState([]);
   const [rawCourses, setRawCourses] = useState([]);
   const [rawUnits, setRawUnits] = useState([]);
+  const [rawCounsellors, setRawCounsellors] = useState([]);
   const [rawStatuses, setRawStatuses] = useState([]);
 
   useEffect(() => {
@@ -118,6 +131,9 @@ export function LeadDetailsSheet({
           }
           if (Array.isArray(data.rawUnits)) {
             setRawUnits(data.rawUnits);
+          }
+          if (Array.isArray(data.rawCounsellors)) {
+            setRawCounsellors(data.rawCounsellors);
           }
           if (Array.isArray(data.rawStatuses)) {
             setRawStatuses(data.rawStatuses);
@@ -313,6 +329,7 @@ export function LeadDetailsSheet({
         onDeleteLead={onDeleteLead}
         onStatusChange={onStatusChange}
         onCounsellorChange={onCounsellorChange}
+        onTransferLead={onTransferLead}
         onAcademicChange={onAcademicChange}
         onUnitChange={onUnitChange}
         onMaskChange={onMaskChange}
@@ -326,6 +343,7 @@ export function LeadDetailsSheet({
         collegeOptions={collegeOptions}
         courseOptions={availableCourses}
         unitOptions={rawUnits}
+        rawCounsellors={rawCounsellors}
         statusOptions={rawStatuses}
         allLeads={allLeads}
       />
@@ -532,6 +550,20 @@ export function LeadDetailsSheet({
           </button>
         )}
 
+        {canUseRevenueTab && (
+          <button
+            onClick={() => setActiveTab("revenue")}
+            className={cn(
+              "py-2.5 px-3 border-b-2 font-semibold transition-colors whitespace-nowrap shrink-0",
+              activeTab === "revenue"
+                ? "border-[#8B1E1E] text-[#8B1E1E]"
+                : "border-transparent text-slate-500 hover:text-slate-900"
+            )}
+          >
+            Revenue
+          </button>
+        )}
+
         <button
           onClick={() => setActiveTab("aps")}
           className={cn(
@@ -627,13 +659,22 @@ export function LeadDetailsSheet({
 
             {/* Lead Status Selector Card */}
             <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 sm:p-4">
-              <label className="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-2">
-                Current Lead Status
-              </label>
+              <div className="flex items-center justify-between mb-2">
+                <label className="block text-xs font-semibold text-slate-600 uppercase tracking-wider">
+                  Current Lead Status
+                </label>
+                {isStatusLocked && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    Locked (Revenue Approved)
+                  </span>
+                )}
+              </div>
               <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
                 <select
+                  disabled={isStatusLocked}
                   value={pendingStatus ?? lead.status}
                   onChange={(e) => {
+                    if (isStatusLocked) return;
                     const next = e.target.value;
                     if (next === lead.status) {
                       setPendingStatus(null);
@@ -817,11 +858,17 @@ export function LeadDetailsSheet({
                         onChange={(e) => onCounsellorChange(lead.id, e.target.value)}
                         className="mt-1 w-full sm:w-auto h-9 sm:h-8 rounded border border-slate-300 bg-white px-2 text-xs font-medium text-slate-800"
                       >
-                        {counsellorOptions.map((c) => (
-                          <option key={c} value={c}>
-                            {c}
-                          </option>
-                        ))}
+                        {rawCounsellors.length > 0
+                          ? rawCounsellors.map((c) => (
+                              <option key={c.id} value={c.name}>
+                                {c.name} — {c.unit_name || "No Unit"}
+                              </option>
+                            ))
+                          : counsellorOptions.map((c, idx) => (
+                              <option key={`${c}-${idx}`} value={c}>
+                                {c}
+                              </option>
+                            ))}
                       </select>
                     ) : (
                       <span className="font-medium text-slate-900">
@@ -1322,6 +1369,19 @@ export function LeadDetailsSheet({
         {/* EMAIL TAB */}
         {canUseEmailTab && activeTab === "email" && (
           <LeadEmailTab key={lead.id} lead={lead} />
+        )}
+
+        {/* REVENUE TAB */}
+        {canUseRevenueTab && activeTab === "revenue" && (
+          <LeadRevenueTab
+            key={lead.id}
+            lead={lead}
+            collegeOptions={collegeOptions}
+            courseOptions={courseOptions}
+            onApproved={(id) => {
+              if (id) setLockedLeadIds((prev) => ({ ...prev, [id]: true }));
+            }}
+          />
         )}
 
         {/* APS PORTAL TAB */}

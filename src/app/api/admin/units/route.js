@@ -68,7 +68,15 @@ export async function POST(request) {
     await initDatabase();
     const db = getDbPool();
     const body = await request.json();
-    const { name, location, head_user_id, round_robin_enabled = 0, allow_lead_email = 0, allowed_sources = [] } = body;
+    const {
+      name,
+      location,
+      head_user_id,
+      round_robin_enabled = 0,
+      allow_lead_email = 0,
+      allow_lead_revenue = 0,
+      allowed_sources = [],
+    } = body;
 
     if (!name) {
       return NextResponse.json({ success: false, error: "Unit name is required" }, { status: 400 });
@@ -76,11 +84,12 @@ export async function POST(request) {
 
     const rrVal = toRrBit(round_robin_enabled);
     const emailVal = toRrBit(allow_lead_email);
+    const revenueVal = toRrBit(allow_lead_revenue);
     const sourcesJson = JSON.stringify(Array.isArray(allowed_sources) ? allowed_sources : []);
 
     const [result] = await db.query(
-      "INSERT INTO units (name, location, head_user_id, round_robin_enabled, allow_lead_email, allowed_sources) VALUES (?, ?, ?, ?, ?, ?)",
-      [name, location || null, head_user_id || null, rrVal, emailVal, sourcesJson]
+      "INSERT INTO units (name, location, head_user_id, round_robin_enabled, allow_lead_email, allow_lead_revenue, allowed_sources) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      [name, location || null, head_user_id || null, rrVal, emailVal, revenueVal, sourcesJson]
     );
     return NextResponse.json({ success: true, id: result.insertId });
   } catch (error) {
@@ -98,7 +107,7 @@ export async function PUT(request) {
     await initDatabase();
     const db = getDbPool();
     const body = await request.json();
-    const { id, name, location, head_user_id, is_active, round_robin_enabled, allow_lead_email, allowed_sources } = body;
+    const { id, name, location, head_user_id, is_active, round_robin_enabled, allow_lead_email, allow_lead_revenue, allowed_sources } = body;
 
     if (!id) {
       return NextResponse.json({ success: false, error: "id is required" }, { status: 400 });
@@ -119,6 +128,10 @@ export async function PUT(request) {
     if (allow_lead_email !== undefined) {
       updates.push("allow_lead_email = ?");
       values.push(toRrBit(allow_lead_email));
+    }
+    if (allow_lead_revenue !== undefined) {
+      updates.push("allow_lead_revenue = ?");
+      values.push(toRrBit(allow_lead_revenue));
     }
     if (allowed_sources !== undefined) {
       updates.push("allowed_sources = ?");

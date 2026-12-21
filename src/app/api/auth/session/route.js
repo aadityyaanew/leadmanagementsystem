@@ -25,7 +25,11 @@ export async function GET() {
       const [rows] = await db.query(
         `SELECT u.id, u.is_active, u.role, u.unit_id, u.phone, u.can_access_payout,
                 un.is_active AS unit_is_active, un.name AS unit_name,
-                un.allow_lead_email AS unit_allow_lead_email
+                un.allow_lead_email AS unit_allow_lead_email,
+                GREATEST(
+                  COALESCE(un.allow_lead_revenue, 0),
+                  COALESCE((SELECT MAX(un2.allow_lead_revenue) FROM units un2 WHERE un2.head_user_id = u.id AND un2.is_active = 1), 0)
+                ) AS unit_allow_lead_revenue
          FROM users u
          LEFT JOIN units un ON u.unit_id = un.id
          WHERE u.id = ?
@@ -69,6 +73,9 @@ export async function GET() {
         ),
         allow_lead_email: Boolean(
           user.role === "Admin" || Number(user.unit_allow_lead_email) === 1
+        ),
+        allow_lead_revenue: Boolean(
+          user.role === "Admin" || Number(user.unit_allow_lead_revenue) === 1
         ),
       };
       return NextResponse.json({ authenticated: true, session: freshSession });

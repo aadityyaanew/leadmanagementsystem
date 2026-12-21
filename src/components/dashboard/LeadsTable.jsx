@@ -16,13 +16,30 @@ import {
   Copy,
   GraduationCap,
   MessageCircle,
+  GripVertical,
+  ArrowRightLeft,
 } from "lucide-react";
+import { TransferLeadModal } from "./TransferLeadModal";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { DropdownMenu, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from "@/components/ui/Dropdown";
 import { LEAD_STATUSES, COUNSELLORS, STATUS_COLOR_PRESETS, getLeadStatus } from "@/lib/constants";
 import { formatDate, formatRelativeTime, getInitials, cn, maskPhone, maskEmail, getLastActivityDate } from "@/lib/utils";
+
+const DEFAULT_COLUMN_ORDER = [
+  "name",
+  "punchDate",
+  "lastActivity",
+  "mobile",
+  "email",
+  "college",
+  "course",
+  "leadType",
+  "counsellor",
+  "status",
+];
+const COLUMN_ORDER_STORAGE_KEY = "crm_leads_table_column_order";
 
 function getWhatsAppUrl(phone = "") {
   const digits = String(phone || "").replace(/\D/g, "");
@@ -46,6 +63,7 @@ export function LeadsTable({
   onDeleteLead,
   onQuickStatusChange,
   onQuickCounsellorChange,
+  onTransferLead,
   onQuickContact,
   canDelete,
   canAssignCounsellor,
@@ -57,7 +75,540 @@ export function LeadsTable({
   currentRoleKey = "ADMIN",
 }) {
   const [counsellorOptions, setCounsellorOptions] = useState(COUNSELLORS);
+  const [rawCounsellors, setRawCounsellors] = useState([]);
+  const [rawUnits, setRawUnits] = useState([]);
   const [statusOptions, setStatusOptions] = useState([]);
+  const [transferLead, setTransferLead] = useState(null);
+  const [columnOrder, setColumnOrder] = useState(DEFAULT_COLUMN_ORDER);
+  const [draggedCol, setDraggedCol] = useState(null);
+  const [dragOverCol, setDragOverCol] = useState(null);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(COLUMN_ORDER_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          const valid = parsed.filter((k) => DEFAULT_COLUMN_ORDER.includes(k));
+          const missing = DEFAULT_COLUMN_ORDER.filter((k) => !valid.includes(k));
+          if (valid.length > 0) {
+            const merged = [...valid, ...missing];
+            queueMicrotask(() => setColumnOrder(merged));
+          }
+        }
+      }
+    } catch {}
+  }, []);
+
+  const visibleOrderedColumns = columnOrder.filter((key) => columnsVisibility[key]);
+
+  const handleColDragStart = (e, colKey) => {
+    setDraggedCol(colKey);
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", colKey);
+  };
+
+  const handleColDragOver = (e, colKey) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    if (dragOverCol !== colKey) {
+      setDragOverCol(colKey);
+    }
+  };
+
+  const handleColDragLeave = (colKey) => {
+    if (dragOverCol === colKey) {
+      setDragOverCol(null);
+    }
+  };
+
+  const handleColDrop = (e, targetCol) => {
+    e.preventDefault();
+    const sourceCol = draggedCol || e.dataTransfer.getData("text/plain");
+    setDraggedCol(null);
+    setDragOverCol(null);
+    if (!sourceCol || sourceCol === targetCol) return;
+
+    setColumnOrder((prev) => {
+      const next = [...prev];
+      const fromIdx = next.indexOf(sourceCol);
+      const toIdx = next.indexOf(targetCol);
+      if (fromIdx === -1 || toIdx === -1) return prev;
+      next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, sourceCol);
+      try {
+        window.localStorage.setItem(COLUMN_ORDER_STORAGE_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+
+  const handleColDragEnd = () => {
+    setDraggedCol(null);
+    setDragOverCol(null);
+  };
+
+  const renderColumnHeader = (colKey) => {
+    const isDragging = draggedCol === colKey;
+    const isDragOver = dragOverCol === colKey && draggedCol !== colKey;
+    const dragProps = {
+      draggable: true,
+      onDragStart: (e) => handleColDragStart(e, colKey),
+      onDragOver: (e) => handleColDragOver(e, colKey),
+      onDragLeave: () => handleColDragLeave(colKey),
+      onDrop: (e) => handleColDrop(e, colKey),
+      onDragEnd: handleColDragEnd,
+      title: "Drag to reorder column",
+    };
+    const stateClasses = cn(
+      "transition-colors group select-none",
+      isDragging && "opacity-40",
+      isDragOver && "border-l-2 border-l-[#8B1E1E] bg-rose-50/70"
+    );
+
+    const grip = (
+      <GripVertical className="h-3.5 w-3.5 shrink-0 text-slate-300 group-hover:text-slate-500 cursor-grab active:cursor-grabbing" />
+    );
+
+    switch (colKey) {
+      case "name":
+        return (
+          <th
+            key={colKey}
+            {...dragProps}
+            onClick={() => onSort("name")}
+            className={cn("py-3 px-3.5 cursor-pointer hover:bg-slate-100/70 min-w-[170px]", stateClasses)}
+          >
+            <div className="flex items-center gap-1.5">
+              {grip}
+              <span>Lead Name</span>
+              {getSortIcon("name")}
+            </div>
+          </th>
+        );
+      case "punchDate":
+        return (
+          <th
+            key={colKey}
+            {...dragProps}
+            onClick={() => onSort("punchDate")}
+            className={cn("py-3 px-3.5 cursor-pointer hover:bg-slate-100/70 min-w-[160px]", stateClasses)}
+          >
+            <div className="flex items-center gap-1.5">
+              {grip}
+              <span>Punching Date & Time</span>
+              {getSortIcon("punchDate")}
+            </div>
+          </th>
+        );
+      case "lastActivity":
+        return (
+          <th
+            key={colKey}
+            {...dragProps}
+            onClick={() => onSort("lastActivity")}
+            className={cn("py-3 px-3.5 cursor-pointer hover:bg-slate-100/70 min-w-[165px]", stateClasses)}
+          >
+            <div className="flex items-center gap-1.5">
+              {grip}
+              <span>Last Activity</span>
+              {getSortIcon("lastActivity")}
+            </div>
+          </th>
+        );
+      case "mobile":
+        return (
+          <th
+            key={colKey}
+            {...dragProps}
+            className={cn("py-3 px-3.5 hover:bg-slate-100/70 min-w-[140px]", stateClasses)}
+          >
+            <div className="flex items-center gap-1.5">
+              {grip}
+              <span>Mobile Number</span>
+            </div>
+          </th>
+        );
+      case "email":
+        return (
+          <th
+            key={colKey}
+            {...dragProps}
+            className={cn("py-3 px-3.5 hover:bg-slate-100/70 min-w-[170px]", stateClasses)}
+          >
+            <div className="flex items-center gap-1.5">
+              {grip}
+              <span>Email ID</span>
+            </div>
+          </th>
+        );
+      case "college":
+        return (
+          <th
+            key={colKey}
+            {...dragProps}
+            onClick={() => onSort("college")}
+            className={cn("py-3 px-3.5 cursor-pointer hover:bg-slate-100/70 min-w-[150px]", stateClasses)}
+          >
+            <div className="flex items-center gap-1.5">
+              {grip}
+              <span>College</span>
+              {getSortIcon("college")}
+            </div>
+          </th>
+        );
+      case "course":
+        return (
+          <th
+            key={colKey}
+            {...dragProps}
+            onClick={() => onSort("course")}
+            className={cn("py-3 px-3.5 cursor-pointer hover:bg-slate-100/70 min-w-[160px]", stateClasses)}
+          >
+            <div className="flex items-center gap-1.5">
+              {grip}
+              <span>Course</span>
+              {getSortIcon("course")}
+            </div>
+          </th>
+        );
+      case "leadType":
+        return (
+          <th
+            key={colKey}
+            {...dragProps}
+            onClick={() => onSort("leadType")}
+            className={cn("py-3 px-3.5 cursor-pointer hover:bg-slate-100/70 text-center min-w-[110px]", stateClasses)}
+          >
+            <div className="flex items-center justify-center gap-1.5">
+              {grip}
+              <span>Lead Type</span>
+              {getSortIcon("leadType")}
+            </div>
+          </th>
+        );
+      case "counsellor":
+        return (
+          <th
+            key={colKey}
+            {...dragProps}
+            onClick={() => onSort("counsellor")}
+            className={cn("py-3 px-3.5 cursor-pointer hover:bg-slate-100/70 min-w-[160px]", stateClasses)}
+          >
+            <div className="flex items-center gap-1.5">
+              {grip}
+              <span>Counsellor / Unit</span>
+              {getSortIcon("counsellor")}
+            </div>
+          </th>
+        );
+      case "status":
+        return (
+          <th
+            key={colKey}
+            {...dragProps}
+            onClick={() => onSort("status")}
+            className={cn("py-3 px-3.5 cursor-pointer hover:bg-slate-100/70 min-w-[140px]", stateClasses)}
+          >
+            <div className="flex items-center gap-1.5">
+              {grip}
+              <span>Lead Status</span>
+              {getSortIcon("status")}
+            </div>
+          </th>
+        );
+      default:
+        return null;
+    }
+  };
+
+  const renderColumnCell = (colKey, lead, statusMeta, isDuplicate) => {
+    switch (colKey) {
+      case "name":
+        return (
+          <td key={colKey} className={densityStyles[density]}>
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-rose-50 font-bold text-xs text-[#8B1E1E] border border-rose-100">
+                {getInitials(lead.name)}
+              </div>
+              <div className="min-w-0">
+                <button
+                  onClick={() => onViewLead(lead)}
+                  className="font-semibold text-slate-900 hover:text-[#8B1E1E] text-left truncate block max-w-[180px] transition-colors"
+                >
+                  {lead.name}
+                </button>
+                <div className="flex items-center gap-1.5 text-[11px] text-slate-400 font-mono">
+                  <span>{lead.id}</span>
+                  {lead.source && (
+                    <>
+                      <span>•</span>
+                      <span className="truncate max-w-[100px]">{lead.source}</span>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+          </td>
+        );
+      case "punchDate":
+        return (
+          <td key={colKey} className={densityStyles[density]}>
+            <div className="text-slate-800 font-medium">
+              {formatDate(lead.punchDate)}
+            </div>
+            <div className="text-[11px] text-slate-500">
+              {formatRelativeTime(lead.punchDate)}
+            </div>
+          </td>
+        );
+      case "lastActivity": {
+        const lastActivity = getLastActivityDate(lead);
+        return (
+          <td key={colKey} className={densityStyles[density]}>
+            <div className="text-slate-800 font-medium">
+              {lastActivity ? formatDate(lastActivity) : "N/A"}
+            </div>
+            {lastActivity && (
+              <div className="text-[11px] text-slate-500">
+                {formatRelativeTime(lastActivity)}
+              </div>
+            )}
+          </td>
+        );
+      }
+      case "mobile":
+        return (
+          <td key={colKey} className={densityStyles[density]}>
+            <div className="flex items-center gap-1.5">
+              <span className="font-mono text-slate-800 font-medium">
+                {(maskContact || Boolean(lead.is_masked)) && currentRoleKey === "COUNSELLOR"
+                  ? maskPhone(lead.mobile)
+                  : lead.mobile}
+              </span>
+              <div className="opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1">
+                {!((maskContact || Boolean(lead.is_masked)) && currentRoleKey === "COUNSELLOR") && getWhatsAppUrl(lead.mobile) && (
+                  <a
+                    href={getWhatsAppUrl(lead.mobile)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="p-1 rounded text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50"
+                    title="Chat on WhatsApp"
+                  >
+                    <MessageCircle className="h-3.5 w-3.5" />
+                  </a>
+                )}
+                <button
+                  onClick={() => onQuickContact(lead, "call")}
+                  className="p-1 rounded text-slate-400 hover:text-emerald-700 hover:bg-emerald-50"
+                  title="Call candidate"
+                >
+                  <Phone className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          </td>
+        );
+      case "email":
+        return (
+          <td key={colKey} className={densityStyles[density]}>
+            <div className="flex items-center gap-1.5 max-w-[200px]">
+              <span className="truncate text-slate-600">
+                {(maskContact || Boolean(lead.is_masked)) && currentRoleKey === "COUNSELLOR"
+                  ? maskEmail(lead.email)
+                  : lead.email}
+              </span>
+              <button
+                onClick={() => onQuickContact(lead, "email")}
+                className="opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded text-slate-400 hover:text-[#8B1E1E] hover:bg-rose-50 shrink-0"
+                title="Compose Email"
+              >
+                <Mail className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </td>
+        );
+      case "college":
+        return (
+          <td key={colKey} className={densityStyles[density]}>
+            <div className="text-slate-900 font-medium truncate max-w-[160px]">
+              {lead.college}
+            </div>
+            <div className="text-[11px] text-slate-500 truncate max-w-[160px]">
+              {lead.city || "India"}
+            </div>
+          </td>
+        );
+      case "course":
+        return (
+          <td key={colKey} className={densityStyles[density]}>
+            <div className="text-slate-800 truncate max-w-[170px] font-medium">
+              {lead.course}
+            </div>
+          </td>
+        );
+      case "leadType":
+        return (
+          <td key={colKey} className={cn(densityStyles[density], "text-center")}>
+            {isDuplicate ? (
+              <Tooltip
+                content={
+                  lead.duplicateOfId
+                    ? `Duplicate inquiry of #${lead.duplicateOfId}`
+                    : "Repeat lead with matching phone/email"
+                }
+              >
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                  <Copy className="h-3 w-3" />
+                  <span>Duplicate</span>
+                </span>
+              </Tooltip>
+            ) : (
+              <div className="inline-flex items-center gap-1">
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-[#8B1E1E] border border-rose-200">
+                  <span>Primary</span>
+                </span>
+                {lead.duplicateCount > 0 && (
+                  <Tooltip content={`${lead.duplicateCount} duplicate inquiry recorded`}>
+                    <span className="flex h-4 w-4 items-center justify-center rounded-full bg-slate-200 text-[10px] font-bold text-slate-700">
+                      {lead.duplicateCount}
+                    </span>
+                  </Tooltip>
+                )}
+              </div>
+            )}
+          </td>
+        );
+      case "counsellor":
+        return (
+          <td key={colKey} className={densityStyles[density]}>
+            <div className="flex flex-col gap-0.5 min-w-0">
+              {canAssignCounsellor && currentRoleKey === "ADMIN" && onTransferLead ? (
+                <button
+                  type="button"
+                  onClick={() => setTransferLead(lead)}
+                  title="Click to transfer lead (Unit → Counsellor)"
+                  className="flex items-center gap-1.5 rounded-md px-1 -mx-1 py-0.5 text-slate-700 hover:bg-rose-50 hover:text-[#8B1E1E] transition-colors text-left cursor-pointer"
+                >
+                  <div className="h-5 w-5 rounded-full bg-rose-50 text-[#8B1E1E] border border-rose-200/50 flex items-center justify-center text-[10px] font-bold shrink-0">
+                    {getInitials(lead.counsellor || "Unassigned")}
+                  </div>
+                  <span className="truncate max-w-[130px] font-medium text-slate-800">
+                    {lead.counsellor || "Unassigned"}
+                  </span>
+                </button>
+              ) : canAssignCounsellor ? (
+                <DropdownMenu
+                  trigger={
+                    <button
+                      type="button"
+                      className="flex items-center gap-1.5 rounded-md px-1 -mx-1 py-0.5 text-slate-700 hover:bg-slate-100 transition-colors text-left"
+                    >
+                      <div className="h-5 w-5 rounded-full bg-rose-50 text-[#8B1E1E] border border-rose-200/50 flex items-center justify-center text-[10px] font-bold shrink-0">
+                        {getInitials(lead.counsellor || "Unassigned")}
+                      </div>
+                      <span className="truncate max-w-[130px] font-medium text-slate-800">
+                        {lead.counsellor || "Unassigned"}
+                      </span>
+                    </button>
+                  }
+                >
+                  <DropdownMenuLabel>Reassign Counsellor</DropdownMenuLabel>
+                  {rawCounsellors.length > 0
+                    ? rawCounsellors.map((c) => (
+                        <DropdownMenuItem
+                          key={c.id}
+                          onClick={() => onQuickCounsellorChange(lead.id, c.name)}
+                          className={c.name === lead.counsellor ? "bg-rose-50 text-[#8B1E1E] font-semibold" : ""}
+                        >
+                          <span className="flex flex-col leading-tight">
+                            <span>{c.name}</span>
+                            <span className="text-[10px] text-slate-500">
+                              {c.unit_name || "No Unit"}
+                            </span>
+                          </span>
+                        </DropdownMenuItem>
+                      ))
+                    : counsellorOptions.map((c, idx) => (
+                        <DropdownMenuItem
+                          key={`${c}-${idx}`}
+                          onClick={() => onQuickCounsellorChange(lead.id, c)}
+                          className={c === lead.counsellor ? "bg-rose-50 text-[#8B1E1E] font-semibold" : ""}
+                        >
+                          {c}
+                        </DropdownMenuItem>
+                      ))}
+                </DropdownMenu>
+              ) : (
+                <div className="flex items-center gap-1.5">
+                  <div className="h-5 w-5 rounded-full bg-rose-50 text-[#8B1E1E] border border-rose-200/50 flex items-center justify-center text-[10px] font-bold shrink-0">
+                    {getInitials(lead.counsellor || "Unassigned")}
+                  </div>
+                  <span className="truncate max-w-[130px] text-slate-800 font-medium">
+                    {lead.counsellor || "Unassigned"}
+                  </span>
+                </div>
+              )}
+              <span className="text-[11px] text-slate-500 truncate max-w-[155px] pl-6.5">
+                {lead.center || "—"}
+              </span>
+            </div>
+          </td>
+        );
+      case "status":
+        return (
+          <td key={colKey} className={densityStyles[density]}>
+            {currentRoleKey === "ADMIN" ? (
+              <DropdownMenu
+                trigger={
+                  <button
+                    type="button"
+                    className={cn(
+                      "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-all hover:ring-2 hover:ring-offset-1 hover:ring-slate-300",
+                      statusMeta.bg,
+                      statusMeta.color,
+                      statusMeta.border
+                    )}
+                  >
+                    <span className={cn("h-1.5 w-1.5 rounded-full", statusMeta.dot)} />
+                    <span>{lead.status}</span>
+                  </button>
+                }
+              >
+                <DropdownMenuLabel>Change Status</DropdownMenuLabel>
+                {effectiveStatuses.filter((s) => !(s.adminOnly && currentRoleKey === "COUNSELLOR")).map((status) => (
+                  <DropdownMenuItem
+                    key={status.id}
+                    onClick={() => onQuickStatusChange(lead.id, status.id)}
+                    className="gap-2"
+                  >
+                    <span className={cn("h-2 w-2 rounded-full", status.dot)} />
+                    <span className={status.id === lead.status ? "font-bold text-[#8B1E1E]" : ""}>
+                      {status.label}
+                    </span>
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenu>
+            ) : (
+              <span
+                title="Open lead to update status"
+                className={cn(
+                  "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border select-none",
+                  statusMeta.bg,
+                  statusMeta.color,
+                  statusMeta.border
+                )}
+              >
+                <span className={cn("h-1.5 w-1.5 rounded-full", statusMeta.dot)} />
+                <span>{lead.status}</span>
+              </span>
+            )}
+          </td>
+        );
+      default:
+        return null;
+    }
+  };
 
   useEffect(() => {
     fetch("/api/crm/options")
@@ -65,6 +616,12 @@ export function LeadsTable({
       .then((data) => {
         if (data.success && Array.isArray(data.counsellors) && data.counsellors.length > 0) {
           setCounsellorOptions(data.counsellors);
+        }
+        if (data.success && Array.isArray(data.rawCounsellors)) {
+          setRawCounsellors(data.rawCounsellors);
+        }
+        if (data.success && Array.isArray(data.rawUnits)) {
+          setRawUnits(data.rawUnits);
         }
         if (data.success && Array.isArray(data.rawStatuses) && data.rawStatuses.length > 0) {
           setStatusOptions(
@@ -231,7 +788,7 @@ export function LeadsTable({
                           {lead.status}
                         </span>
                         {columnsVisibility.counsellor && (
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-[#8B1E1E] border border-rose-200/70 max-w-[140px]">
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-[#8B1E1E] border border-rose-200/70 max-w-[180px]">
                             <span className="h-3.5 w-3.5 rounded-full bg-white text-[#8B1E1E] flex items-center justify-center text-[8px] font-bold shrink-0">
                               {getInitials(lead.counsellor || "Unassigned")}
                             </span>
@@ -253,7 +810,7 @@ export function LeadsTable({
                             <span className="truncate max-w-[120px]">{lead.source}</span>
                           </>
                         )}
-                        {columnsVisibility.center && lead.center && (
+                        {columnsVisibility.counsellor && lead.center && (
                           <>
                             <span>•</span>
                             <span className="truncate max-w-[100px]">{lead.center}</span>
@@ -318,124 +875,8 @@ export function LeadsTable({
                 />
               </th>
 
-              {/* Lead Name */}
-              {columnsVisibility.name && (
-                <th
-                  onClick={() => onSort("name")}
-                  className="py-3 px-3.5 cursor-pointer hover:bg-slate-100/70 transition-colors group select-none min-w-[170px]"
-                >
-                  <div className="flex items-center gap-1.5">
-                    <span>Lead Name</span>
-                    {getSortIcon("name")}
-                  </div>
-                </th>
-              )}
-
-              {/* Lead Punching Date & Time */}
-              {columnsVisibility.punchDate && (
-                <th
-                  onClick={() => onSort("punchDate")}
-                  className="py-3 px-3.5 cursor-pointer hover:bg-slate-100/70 transition-colors group select-none min-w-[160px]"
-                >
-                  <div className="flex items-center gap-1.5">
-                    <span>Punching Date & Time</span>
-                    {getSortIcon("punchDate")}
-                  </div>
-                </th>
-              )}
-
-              {/* Last Activity Date & Time */}
-              {columnsVisibility.lastActivity && (
-                <th
-                  onClick={() => onSort("lastActivity")}
-                  className="py-3 px-3.5 cursor-pointer hover:bg-slate-100/70 transition-colors group select-none min-w-[165px]"
-                >
-                  <div className="flex items-center gap-1.5">
-                    <span>Last Activity</span>
-                    {getSortIcon("lastActivity")}
-                  </div>
-                </th>
-              )}
-
-              {/* Mobile Number */}
-              {columnsVisibility.mobile && (
-                <th className="py-3 px-3.5 min-w-[140px]">Mobile Number</th>
-              )}
-
-              {/* Email ID */}
-              {columnsVisibility.email && (
-                <th className="py-3 px-3.5 min-w-[170px]">Email ID</th>
-              )}
-
-              {/* College */}
-              {columnsVisibility.college && (
-                <th
-                  onClick={() => onSort("college")}
-                  className="py-3 px-3.5 cursor-pointer hover:bg-slate-100/70 transition-colors group select-none min-w-[150px]"
-                >
-                  <div className="flex items-center gap-1.5">
-                    <span>College</span>
-                    {getSortIcon("college")}
-                  </div>
-                </th>
-              )}
-
-              {/* Course */}
-              {columnsVisibility.course && (
-                <th
-                  onClick={() => onSort("course")}
-                  className="py-3 px-3.5 cursor-pointer hover:bg-slate-100/70 transition-colors group select-none min-w-[160px]"
-                >
-                  <div className="flex items-center gap-1.5">
-                    <span>Course</span>
-                    {getSortIcon("course")}
-                  </div>
-                </th>
-              )}
-
-              {/* Lead Type (Primary / Duplicate) */}
-              {columnsVisibility.leadType && (
-                <th
-                  onClick={() => onSort("leadType")}
-                  className="py-3 px-3.5 cursor-pointer hover:bg-slate-100/70 transition-colors group select-none text-center min-w-[110px]"
-                >
-                  <div className="flex items-center justify-center gap-1.5">
-                    <span>Lead Type</span>
-                    {getSortIcon("leadType")}
-                  </div>
-                </th>
-              )}
-
-              {/* Unit Name */}
-              {columnsVisibility.center && (
-                <th className="py-3 px-3.5 min-w-[140px]">Unit Name</th>
-              )}
-
-              {/* Counsellor Name */}
-              {columnsVisibility.counsellor && (
-                <th
-                  onClick={() => onSort("counsellor")}
-                  className="py-3 px-3.5 cursor-pointer hover:bg-slate-100/70 transition-colors group select-none min-w-[140px]"
-                >
-                  <div className="flex items-center gap-1.5">
-                    <span>Counsellor</span>
-                    {getSortIcon("counsellor")}
-                  </div>
-                </th>
-              )}
-
-              {/* Lead Status */}
-              {columnsVisibility.status && (
-                <th
-                  onClick={() => onSort("status")}
-                  className="py-3 px-3.5 cursor-pointer hover:bg-slate-100/70 transition-colors group select-none min-w-[140px]"
-                >
-                  <div className="flex items-center gap-1.5">
-                    <span>Lead Status</span>
-                    {getSortIcon("status")}
-                  </div>
-                </th>
-              )}
+              {/* Draggable Columns */}
+              {visibleOrderedColumns.map((colKey) => renderColumnHeader(colKey))}
 
               {/* Actions Header */}
               <th className="py-3 px-3.5 text-right w-24">Actions</th>
@@ -487,274 +928,10 @@ export function LeadsTable({
                       />
                     </td>
 
-                    {/* Lead Name with Initials & ID */}
-                    {columnsVisibility.name && (
-                      <td className={densityStyles[density]}>
-                        <div className="flex items-center gap-2.5">
-                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-rose-50 font-bold text-xs text-[#8B1E1E] border border-rose-100">
-                            {getInitials(lead.name)}
-                          </div>
-                          <div className="min-w-0">
-                            <button
-                              onClick={() => onViewLead(lead)}
-                              className="font-semibold text-slate-900 hover:text-[#8B1E1E] text-left truncate block max-w-[180px] transition-colors"
-                            >
-                              {lead.name}
-                            </button>
-                            <div className="flex items-center gap-1.5 text-[11px] text-slate-400 font-mono">
-                              <span>{lead.id}</span>
-                              {lead.source && (
-                                <>
-                                  <span>•</span>
-                                  <span className="truncate max-w-[100px]">{lead.source}</span>
-                                </>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      </td>
+                    {/* Ordered Columns */}
+                    {visibleOrderedColumns.map((colKey) =>
+                      renderColumnCell(colKey, lead, statusMeta, isDuplicate)
                     )}
-
-                    {/* Lead Punching Date & Time */}
-                    {columnsVisibility.punchDate && (
-                      <td className={densityStyles[density]}>
-                        <div className="text-slate-800 font-medium">
-                          {formatDate(lead.punchDate)}
-                        </div>
-                        <div className="text-[11px] text-slate-500">
-                          {formatRelativeTime(lead.punchDate)}
-                        </div>
-                      </td>
-                    )}
-
-                    {/* Last Activity Date & Time */}
-                    {columnsVisibility.lastActivity && (() => {
-                      const lastActivity = getLastActivityDate(lead);
-                      return (
-                        <td className={densityStyles[density]}>
-                          <div className="text-slate-800 font-medium">
-                            {lastActivity ? formatDate(lastActivity) : "N/A"}
-                          </div>
-                          {lastActivity && (
-                            <div className="text-[11px] text-slate-500">
-                              {formatRelativeTime(lastActivity)}
-                            </div>
-                          )}
-                        </td>
-                      );
-                    })()}
-
-                    {/* Mobile Number with Call trigger */}
-                    {columnsVisibility.mobile && (
-                      <td className={densityStyles[density]}>
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-mono text-slate-800 font-medium">
-                            {(maskContact || Boolean(lead.is_masked)) && currentRoleKey === "COUNSELLOR"
-                              ? maskPhone(lead.mobile)
-                              : lead.mobile}
-                          </span>
-                          <div className="opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1">
-                            {!((maskContact || Boolean(lead.is_masked)) && currentRoleKey === "COUNSELLOR") && getWhatsAppUrl(lead.mobile) && (
-                              <a
-                                href={getWhatsAppUrl(lead.mobile)}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="p-1 rounded text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50"
-                                title="Chat on WhatsApp"
-                              >
-                                <MessageCircle className="h-3.5 w-3.5" />
-                              </a>
-                            )}
-                            <button
-                              onClick={() => onQuickContact(lead, "call")}
-                              className="p-1 rounded text-slate-400 hover:text-emerald-700 hover:bg-emerald-50"
-                              title="Call candidate"
-                            >
-                              <Phone className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        </div>
-                      </td>
-                    )}
-
-                    {/* Email ID with Mail trigger */}
-                    {columnsVisibility.email && (
-                      <td className={densityStyles[density]}>
-                        <div className="flex items-center gap-1.5 max-w-[200px]">
-                          <span className="truncate text-slate-600">
-                            {(maskContact || Boolean(lead.is_masked)) && currentRoleKey === "COUNSELLOR"
-                              ? maskEmail(lead.email)
-                              : lead.email}
-                          </span>
-                          <button
-                            onClick={() => onQuickContact(lead, "email")}
-                            className="opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded text-slate-400 hover:text-[#8B1E1E] hover:bg-rose-50 shrink-0"
-                            title="Compose Email"
-                          >
-                            <Mail className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      </td>
-                    )}
-
-                    {/* College */}
-                    {columnsVisibility.college && (
-                      <td className={densityStyles[density]}>
-                        <div className="text-slate-900 font-medium truncate max-w-[160px]">
-                          {lead.college}
-                        </div>
-                        <div className="text-[11px] text-slate-500 truncate max-w-[160px]">
-                          {lead.city || "India"}
-                        </div>
-                      </td>
-                    )}
-
-                    {/* Course */}
-                    {columnsVisibility.course && (
-                      <td className={densityStyles[density]}>
-                        <div className="text-slate-800 truncate max-w-[170px] font-medium">
-                          {lead.course}
-                        </div>
-                      </td>
-                    )}
-
-                    {/* Lead Type (Primary / Duplicate) */}
-                    {columnsVisibility.leadType && (
-                      <td className={cn(densityStyles[density], "text-center")}>
-                        {isDuplicate ? (
-                          <Tooltip
-                            content={
-                              lead.duplicateOfId
-                                ? `Duplicate inquiry of #${lead.duplicateOfId}`
-                                : "Repeat lead with matching phone/email"
-                            }
-                          >
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
-                              <Copy className="h-3 w-3" />
-                              <span>Duplicate</span>
-                            </span>
-                          </Tooltip>
-                        ) : (
-                          <div className="inline-flex items-center gap-1">
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-[#8B1E1E] border border-rose-200">
-                              <span>Primary</span>
-                            </span>
-                            {lead.duplicateCount > 0 && (
-                              <Tooltip content={`${lead.duplicateCount} duplicate inquiry recorded`}>
-                                <span className="flex h-4 w-4 items-center justify-center rounded-full bg-slate-200 text-[10px] font-bold text-slate-700">
-                                  {lead.duplicateCount}
-                                </span>
-                              </Tooltip>
-                            )}
-                          </div>
-                        )}
-                      </td>
-                    )}
-
-                    {/* Unit Name */}
-                    {columnsVisibility.center && (
-                      <td className={densityStyles[density]}>
-                        <div className="text-slate-700 truncate max-w-[150px]">
-                          {lead.center || "—"}
-                        </div>
-                      </td>
-                    )}
-
-                    {/* Counsellor Name */}
-                    {columnsVisibility.counsellor && (
-                      <td className={densityStyles[density]}>
-                        {canAssignCounsellor ? (
-                          <DropdownMenu
-                            trigger={
-                              <button
-                                type="button"
-                                className="flex items-center gap-1.5 rounded-md px-1.5 py-1 text-slate-700 hover:bg-slate-100 transition-colors"
-                              >
-                                <div className="h-5 w-5 rounded-full bg-rose-50 text-[#8B1E1E] border border-rose-200/50 flex items-center justify-center text-[10px] font-bold">
-                                  {getInitials(lead.counsellor || "Unassigned")}
-                                </div>
-                                <span className="truncate max-w-[110px] font-medium text-slate-800">
-                                  {lead.counsellor || "Unassigned"}
-                                </span>
-                              </button>
-                            }
-                          >
-                            <DropdownMenuLabel>Reassign Counsellor</DropdownMenuLabel>
-                            {counsellorOptions.map((c) => (
-                              <DropdownMenuItem
-                                key={c}
-                                onClick={() => onQuickCounsellorChange(lead.id, c)}
-                                className={c === lead.counsellor ? "bg-rose-50 text-[#8B1E1E] font-semibold" : ""}
-                              >
-                                {c}
-                              </DropdownMenuItem>
-                            ))}
-                          </DropdownMenu>
-                        ) : (
-                          <div className="flex items-center gap-1.5">
-                            <div className="h-5 w-5 rounded-full bg-rose-50 text-[#8B1E1E] border border-rose-200/50 flex items-center justify-center text-[10px] font-bold">
-                              {getInitials(lead.counsellor || "Unassigned")}
-                            </div>
-                            <span className="truncate max-w-[110px] text-slate-800 font-medium">
-                              {lead.counsellor || "Unassigned"}
-                            </span>
-                          </div>
-                        )}
-                      </td>
-                    )}
-
-                    {/* Lead Status (Admin inline dropdown; read-only for Counsellor & Unit Head) */}
-                    {columnsVisibility.status && (
-                      <td className={densityStyles[density]}>
-                        {currentRoleKey === "ADMIN" ? (
-                          <DropdownMenu
-                            trigger={
-                              <button
-                                type="button"
-                                className={cn(
-                                  "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-all hover:ring-2 hover:ring-offset-1 hover:ring-slate-300",
-                                  statusMeta.bg,
-                                  statusMeta.color,
-                                  statusMeta.border
-                                )}
-                              >
-                                <span className={cn("h-1.5 w-1.5 rounded-full", statusMeta.dot)} />
-                                <span>{lead.status}</span>
-                              </button>
-                            }
-                          >
-                            <DropdownMenuLabel>Change Status</DropdownMenuLabel>
-                            {effectiveStatuses.filter(s => !(s.adminOnly && currentRoleKey === "COUNSELLOR")).map((status) => (
-                              <DropdownMenuItem
-                                key={status.id}
-                                onClick={() => onQuickStatusChange(lead.id, status.id)}
-                                className="gap-2"
-                              >
-                                <span className={cn("h-2 w-2 rounded-full", status.dot)} />
-                                <span className={status.id === lead.status ? "font-bold text-[#8B1E1E]" : ""}>
-                                  {status.label}
-                                </span>
-                              </DropdownMenuItem>
-                            ))}
-                          </DropdownMenu>
-                        ) : (
-                          <span
-                            title="Open lead to update status"
-                            className={cn(
-                              "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border select-none",
-                              statusMeta.bg,
-                              statusMeta.color,
-                              statusMeta.border
-                            )}
-                          >
-                            <span className={cn("h-1.5 w-1.5 rounded-full", statusMeta.dot)} />
-                            <span>{lead.status}</span>
-                          </span>
-                        )}
-                      </td>
-                    )}
-
-
 
                     {/* Row Actions Menu */}
                     <td className={cn(densityStyles[density], "text-right")}>
@@ -778,6 +955,12 @@ export function LeadsTable({
                           <Edit2 className="h-3.5 w-3.5 text-slate-500" />
                           <span>Edit Details</span>
                         </DropdownMenuItem>
+                        {currentRoleKey === "ADMIN" && onTransferLead && (
+                          <DropdownMenuItem onClick={() => setTransferLead(lead)} className="gap-2">
+                            <ArrowRightLeft className="h-3.5 w-3.5 text-[#8B1E1E]" />
+                            <span>Transfer Lead</span>
+                          </DropdownMenuItem>
+                        )}
                         <DropdownMenuItem onClick={() => onQuickContact(lead, "call")} className="gap-2">
                           <Phone className="h-3.5 w-3.5 text-slate-500" />
                           <span>Log Call</span>
@@ -859,6 +1042,15 @@ export function LeadsTable({
           </div>
         </div>
       )}
+
+      <TransferLeadModal
+        open={Boolean(transferLead)}
+        onClose={() => setTransferLead(null)}
+        lead={transferLead}
+        unitOptions={rawUnits}
+        rawCounsellors={rawCounsellors}
+        onConfirmTransfer={onTransferLead}
+      />
     </div>
   );
 }

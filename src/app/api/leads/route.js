@@ -221,7 +221,14 @@ export async function POST(request) {
         return NextResponse.json({ success: false, error: "Unauthorized to upload leads" }, { status: 403 });
       }
 
-      const { leads, unitIdentifier, unitIdentifiers = [], mode = "distribute", counsellorNames = [] } = body;
+      const {
+        leads,
+        unitIdentifier,
+        unitIdentifiers = [],
+        mode = "distribute",
+        counsellorIds = [],
+        counsellorNames = [],
+      } = body;
       if (!Array.isArray(leads) || leads.length === 0) {
         return NextResponse.json({ success: false, error: "Leads must be a non-empty array" }, { status: 400 });
       }
@@ -234,7 +241,9 @@ export async function POST(request) {
           ? [targetUnit]
           : [];
       const hasSelectedCounsellors =
-        session.role === "Admin" && Array.isArray(counsellorNames) && counsellorNames.length > 0;
+        session.role === "Admin" &&
+        ((Array.isArray(counsellorIds) && counsellorIds.length > 0) ||
+          (Array.isArray(counsellorNames) && counsellorNames.length > 0));
       if (targetUnitsList.length === 0 && !hasSelectedCounsellors) {
         return NextResponse.json({ success: false, error: "Unit or counsellors must be specified for upload" }, { status: 400 });
       }
@@ -256,6 +265,7 @@ export async function POST(request) {
         unitIdentifiers: targetUnitsList,
         mode,
         actor,
+        counsellorIds: session.role === "Admin" ? counsellorIds : [],
         counsellorNames: session.role === "Admin" ? counsellorNames : [],
       });
 
@@ -429,9 +439,21 @@ export async function PUT(request) {
       }
 
       const [bulkStatusRows] = await db.query(
-        `SELECT id, status, timeline FROM leads WHERE id IN (?)`,
+        `SELECT id, status, timeline, revenue_locked FROM leads WHERE id IN (?)`,
         [leadIds]
       );
+      if (userRole !== "Admin") {
+        const lockedLeads = bulkStatusRows.filter((r) => Number(r.revenue_locked) === 1);
+        if (lockedLeads.length > 0) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: `Cannot change status: ${lockedLeads.length} selected lead(s) are locked after admission & revenue approval. Only Admin can edit.`,
+            },
+            { status: 403 }
+          );
+        }
+      }
       const nowIso = new Date().toISOString();
       for (const row of bulkStatusRows) {
         let timeline = [];
@@ -460,7 +482,7 @@ export async function PUT(request) {
 
     // B. Bulk assign counsellor
     if (body.action === "bulkAssignCounsellor") {
-      const { leadIds, counsellor } = body;
+      const { leadIds, counsellor, counsellorId: explicitCounsellorId, unitId: explicitUnitId, unitName: explicitUnitName } = body;
       if (!Array.isArray(leadIds) || leadIds.length === 0) {
         return NextResponse.json({ success: false, error: "leadIds must be a non-empty array" }, { status: 400 });
       }
@@ -478,13 +500,37 @@ export async function PUT(request) {
         }
       }
 
-      // Lookup counsellor ID and unit ID
-      const [uRows] = await db.query(
-        "SELECT id, unit_id FROM users WHERE name = ? AND role = 'Counsellor' LIMIT 1",
-        [counsellor]
-      );
-      const counsellorId = uRows[0]?.id || null;
-      const unitId = uRows[0]?.unit_id || null;
+      // Lookup exact user by ID when provided (never merge duplicate names)
+      let counsellorId = explicitCounsellorId ? Number(explicitCounsellorId) : null;
+      let unitId = explicitUnitId ? Number(explicitUnitId) : null;
+      let unitName = explicitUnitName || null;
+
+      if (counsellorId) {
+        const [uRows] = await db.query(
+          `SELECT u.id, u.unit_id, un.name AS unit_name
+           FROM users u
+           LEFT JOIN units un ON u.unit_id = un.id
+           WHERE u.id = ? LIMIT 1`,
+          [counsellorId]
+        );
+        if (uRows[0]) {
+          unitId = unitId || uRows[0].unit_id || null;
+          unitName = unitName || uRows[0].unit_name || null;
+        }
+      } else if (counsellor && counsellor !== "Unassigned") {
+        const [uRows] = await db.query(
+          `SELECT u.id, u.unit_id, un.name AS unit_name
+           FROM users u
+           LEFT JOIN units un ON u.unit_id = un.id
+           WHERE LOWER(TRIM(u.name)) = LOWER(TRIM(?))
+           ORDER BY (u.is_active = 1) DESC, u.id ASC
+           LIMIT 1`,
+          [counsellor]
+        );
+        counsellorId = uRows[0]?.id || null;
+        unitId = unitId || uRows[0]?.unit_id || null;
+        unitName = unitName || uRows[0]?.unit_name || null;
+      }
 
       const [bulkAssignRows] = await db.query(
         `SELECT id, name, mobile, email, course, college, source, center, status, counsellor, timeline FROM leads WHERE id IN (?)`,
@@ -506,17 +552,18 @@ export async function PUT(request) {
         timeline.unshift({
           date: nowIso,
           event: "Lead Transferred (Bulk)",
-          detail: `Transferred from '${row.counsellor || "Unassigned"}' to '${counsellor}' via bulk action`,
+          detail: `Transferred from '${row.counsellor || "Unassigned"}' to '${counsellor}'${unitName ? ` (${unitName})` : ""} via bulk action`,
           actor: actorLabel,
         });
         await db.query(
           `UPDATE leads 
            SET counsellor = ?, 
-               counsellor_id = COALESCE(?, counsellor_id), 
+               counsellor_id = ?, 
                unit_id = COALESCE(?, unit_id),
+               center = COALESCE(?, center),
                timeline = ?
            WHERE id = ?`,
-          [counsellor, counsellorId, unitId, JSON.stringify(timeline), row.id]
+          [counsellor, counsellorId, unitId, unitName, JSON.stringify(timeline), row.id]
         );
         if (row.counsellor !== counsellor) {
           transferredLeads.push({
@@ -524,6 +571,7 @@ export async function PUT(request) {
             counsellor,
             counsellor_id: counsellorId,
             unit_id: unitId,
+            center: unitName || row.center,
           });
         }
       }
@@ -571,6 +619,22 @@ export async function PUT(request) {
       delete updatedFields.is_masked;
     }
 
+    // Lock lead status after admission & revenue approval (Admin can edit anytime)
+    if (
+      userRole !== "Admin" &&
+      updatedFields.status !== undefined &&
+      updatedFields.status !== existingLead.status &&
+      Number(existingLead.revenue_locked) === 1
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Lead status is locked after admission & revenue approval. Only Admin can edit.",
+        },
+        { status: 403 }
+      );
+    }
+
     // Unit Head restrictions
     if (userRole === "UnitHead") {
       const { unitIds, counsellorNames } = await getUnitHeadScope(db, userId, session.unit_id);
@@ -597,10 +661,11 @@ export async function PUT(request) {
       } else {
         const preferredUnitId = updatedFields.unit_id ?? existingLead.unit_id ?? null;
         const [uRows] = await db.query(
-          `SELECT id, name, unit_id, role
-           FROM users
-           WHERE LOWER(TRIM(name)) = LOWER(TRIM(?))
-           ORDER BY (unit_id = ?) DESC, (is_active = 1) DESC, id ASC
+          `SELECT u.id, u.name, u.unit_id, u.role, un.name AS unit_name
+           FROM users u
+           LEFT JOIN units un ON u.unit_id = un.id
+           WHERE LOWER(TRIM(u.name)) = LOWER(TRIM(?))
+           ORDER BY (u.unit_id = ?) DESC, (u.is_active = 1) DESC, u.id ASC
            LIMIT 1`,
           [nextCounsellor, preferredUnitId || 0]
         );
@@ -613,6 +678,9 @@ export async function PUT(request) {
             uRows[0].unit_id
           ) {
             updatedFields.unit_id = uRows[0].unit_id;
+            if (uRows[0].unit_name) {
+              updatedFields.center = uRows[0].unit_name;
+            }
           }
         }
       }

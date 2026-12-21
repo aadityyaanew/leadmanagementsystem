@@ -19,6 +19,7 @@ import {
   ExternalLink,
   Calculator,
   Wallet,
+  Trophy,
 } from "lucide-react";
 import { ROLE_PERMISSIONS, getRoleLabel, getRoleBadgeClass } from "@/lib/auth";
 import { EmiCalculatorModal } from "@/components/common/EmiCalculatorModal";
@@ -118,6 +119,12 @@ export default function CRMLayout({ children }) {
       label: "Units",
       icon: Building2,
       show: permissions.canViewUnits,
+    },
+    {
+      href: "/crm/achievements",
+      label: "Achievements",
+      icon: Trophy,
+      show: true,
     },
     {
       href: "/crm/reports",

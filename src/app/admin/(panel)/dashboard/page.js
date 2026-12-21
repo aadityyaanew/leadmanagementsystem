@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { Users, Landmark, GraduationCap, Building2, RefreshCw, Shield, PhoneCall, Share2 } from "lucide-react";
+import Link from "next/link";
+import { Users, Landmark, GraduationCap, Building2, RefreshCw, Shield, PhoneCall, Share2, Trophy } from "lucide-react";
 
 function StatsCard({ icon: Icon, label, value, color, subtitle }) {
   const colors = {
@@ -28,19 +29,30 @@ function StatsCard({ icon: Icon, label, value, color, subtitle }) {
 }
 
 export default function AdminOverviewPage() {
-  const [stats, setStats] = useState({ users: 0, colleges: 0, courses: 0, units: 0, sources: 0, todayCalls: 0 });
+  const [stats, setStats] = useState({
+    users: 0,
+    colleges: 0,
+    courses: 0,
+    units: 0,
+    sources: 0,
+    todayCalls: 0,
+    achievementsRevenue: 0,
+    achievementsCount: 0,
+    pendingApprovals: 0,
+  });
   const [loading, setLoading] = useState(true);
 
   const fetchStats = useCallback(async () => {
     setLoading(true);
     try {
-      const [u, c, co, un, so, rep] = await Promise.all([
+      const [u, c, co, un, so, rep, ach] = await Promise.all([
         fetch("/api/admin/users").then(r => r.json()),
         fetch("/api/admin/colleges").then(r => r.json()),
         fetch("/api/admin/courses").then(r => r.json()),
         fetch("/api/admin/units").then(r => r.json()),
         fetch("/api/admin/sources").then(r => r.json()).catch(() => ({})),
         fetch("/api/admin/reports?dateRange=today").then(r => r.json()).catch(() => ({})),
+        fetch("/api/crm/achievements").then(r => r.json()).catch(() => ({})),
       ]);
       setStats({
         users:      u.success   ? u.users.length    : 0,
@@ -49,6 +61,9 @@ export default function AdminOverviewPage() {
         units:      un.success  ? un.units.length   : 0,
         sources:    so.success  ? so.sources.length : 0,
         todayCalls: rep.success && rep.todaySummary ? (rep.todaySummary.total_today || 0) : 0,
+        achievementsRevenue: ach.success && ach.summary ? Number(ach.summary.totalRevenue || 0) : 0,
+        achievementsCount:   ach.success && ach.summary ? Number(ach.summary.totalAdmissions || 0) : 0,
+        pendingApprovals:    ach.success && ach.summary ? Number(ach.summary.pendingCount || 0) : 0,
       });
     } catch {}
     finally { setLoading(false); }
@@ -70,6 +85,42 @@ export default function AdminOverviewPage() {
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
         </button>
       </div>
+
+      <Link
+        href="/admin/achievements"
+        className="block mb-6 rounded-2xl bg-gradient-to-r from-[#8B1E1E] to-[#651111] text-white p-5 shadow-sm hover:shadow-md transition-all"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div className="h-12 w-12 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+              <Trophy className="h-6 w-6" />
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-rose-100">
+                Total Achievements (Approved Revenue)
+              </p>
+              <p className="text-2xl sm:text-3xl font-extrabold tracking-tight mt-0.5">
+                {new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(stats.achievementsRevenue)}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-3 text-xs">
+            <div className="rounded-xl bg-white/10 px-3.5 py-2 text-center">
+              <div className="font-bold text-base">{stats.achievementsCount}</div>
+              <div className="text-rose-100 text-[10px]">Approved Admissions</div>
+            </div>
+            {stats.pendingApprovals > 0 && (
+              <div className="rounded-xl bg-amber-400/25 border border-amber-300/40 px-3.5 py-2 text-center">
+                <div className="font-bold text-base">{stats.pendingApprovals}</div>
+                <div className="text-amber-100 text-[10px]">Pending Approval</div>
+              </div>
+            )}
+            <span className="hidden sm:inline-flex items-center px-3 py-1.5 rounded-lg bg-white text-[#8B1E1E] font-bold">
+              View Details →
+            </span>
+          </div>
+        </div>
+      </Link>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 mb-8">
         <StatsCard icon={Users}        label="Total Users"  value={stats.users}    color="rose"    subtitle="Unit Heads & Counsellors" />

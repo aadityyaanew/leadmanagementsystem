@@ -14,6 +14,7 @@ import {
   ExternalLink,
   Calculator,
   Wallet,
+  Trophy,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -35,6 +36,7 @@ export function Header({
   const [payoutOpen, setPayoutOpen] = useState(false);
   const currentRole = USER_ROLES[currentRoleKey] || USER_ROLES.ADMIN;
   const reportsHref = currentRoleKey === "ADMIN" ? "/admin/reports" : "/crm/reports";
+  const achievementsHref = currentRoleKey === "ADMIN" ? "/admin/achievements" : "/crm/achievements";
 
   return (
     <header className="sticky top-0 z-30 w-full border-b border-slate-200/80 bg-white/95 backdrop-blur-md shadow-xs transition-all">
@@ -68,6 +70,16 @@ export function Header({
 
         {/* Action Controls & Role Switcher */}
         <div className="flex items-center gap-2 sm:gap-3">
+          {/* Achievements Button */}
+          <Link
+            href={achievementsHref}
+            title="Total Achievements"
+            className="hidden md:inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50/70 px-2.5 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100 transition-colors shadow-2xs"
+          >
+            <Trophy className="h-3.5 w-3.5" />
+            <span>Achievements</span>
+          </Link>
+
           {/* EMI Calculator Button */}
           <button
             type="button"

@@ -34,6 +34,8 @@ import { Input } from "@/components/ui/Input";
 import { EmiCalculatorPanel } from "@/components/common/EmiCalculatorModal";
 import { ReferralsTab } from "./ReferralsTab";
 import { LeadEmailTab } from "./LeadEmailTab";
+import { LeadRevenueTab } from "./LeadRevenueTab";
+import { TransferLeadModal } from "./TransferLeadModal";
 import {
   LEAD_STATUSES,
   STATUS_COLOR_PRESETS,
@@ -97,6 +99,7 @@ export function DesktopLeadDetailView({
   onDeleteLead,
   onStatusChange,
   onCounsellorChange,
+  onTransferLead,
   onAcademicChange,
   onUnitChange,
   onMaskChange,
@@ -110,6 +113,7 @@ export function DesktopLeadDetailView({
   collegeOptions = [],
   courseOptions = [],
   unitOptions = [],
+  rawCounsellors = [],
   statusOptions = [],
   allLeads = [],
 }) {
@@ -120,6 +124,16 @@ export function DesktopLeadDetailView({
     userRoleKey === "ADMIN" ||
     session?.role === "Admin" ||
     Boolean(session?.allow_lead_email);
+  const canUseRevenueTab =
+    currentRoleKey === "ADMIN" ||
+    userRoleKey === "ADMIN" ||
+    session?.role === "Admin" ||
+    Boolean(session?.allow_lead_revenue);
+  const [lockedLeadIds, setLockedLeadIds] = useState({});
+  const [transferModalOpen, setTransferModalOpen] = useState(false);
+  const isRevenueLocked =
+    Number(lead?.revenue_locked) === 1 || Boolean(lockedLeadIds[lead?.id]);
+  const isStatusLocked = isRevenueLocked && currentRoleKey !== "ADMIN";
   const [activeTab, setActiveTab] = useState("activity");
   const [propertiesOpen, setPropertiesOpen] = useState(true);
   const [activityFilter, setActivityFilter] = useState("all");
@@ -526,10 +540,19 @@ export function DesktopLeadDetailView({
             {propertiesOpen && (
               <div className="px-4 pb-4 space-y-3 border-t border-slate-100 pt-3 text-xs">
                 <div>
-                  <label className="block text-[11px] text-slate-500 mb-1">Status</label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-[11px] text-slate-500">Status</label>
+                    {isStatusLocked && (
+                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        Locked
+                      </span>
+                    )}
+                  </div>
                   <select
+                    disabled={isStatusLocked}
                     value={pendingStatus ?? (lead.status || "New Lead")}
                     onChange={(e) => {
+                      if (isStatusLocked) return;
                       const next = e.target.value;
                       if (next === lead.status) {
                         setPendingStatus(null);
@@ -614,58 +637,138 @@ export function DesktopLeadDetailView({
                   )}
                 </div>
 
-                <div>
-                  <label className="block text-[11px] text-slate-500 mb-1">
-                    Unit / Center
-                  </label>
-                  {currentRoleKey === "ADMIN" && onUnitChange ? (
-                    <select
-                      value={lead.unit_id ? String(lead.unit_id) : ""}
-                      onChange={(e) => {
-                        const selected = unitOptions.find(
-                          (u) => String(u.id) === e.target.value
-                        );
-                        onUnitChange(lead.id, selected || null);
-                      }}
-                      className="w-full h-8 px-2 rounded-md border border-slate-200 text-xs bg-white outline-none focus:border-[#8B1E1E]"
-                    >
-                      <option value="">Unassigned</option>
-                      {unitOptions.map((u) => (
-                        <option key={u.id} value={String(u.id)}>
-                          {u.name}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <div className="font-medium text-slate-800">
-                      {lead.center || "Unassigned"}
-                    </div>
-                  )}
-                </div>
+                {(() => {
+                  const assignedObj =
+                    rawCounsellors.find(
+                      (c) =>
+                        (lead.counsellor_id && Number(c.id) === Number(lead.counsellor_id)) ||
+                        (lead.counsellor &&
+                          String(c.name || "").trim().toLowerCase() ===
+                            String(lead.counsellor).trim().toLowerCase())
+                    ) || null;
+                  const ownerUnit = assignedObj
+                    ? unitOptions.find(
+                        (u) =>
+                          (assignedObj.unit_id &&
+                            Number(u.id) === Number(assignedObj.unit_id)) ||
+                          Number(u.head_user_id) === Number(assignedObj.id)
+                      ) || null
+                    : null;
+                  const resolvedUnit =
+                    ownerUnit ||
+                    unitOptions.find((u) => Number(u.id) === Number(lead.unit_id)) ||
+                    (lead.center
+                      ? unitOptions.find(
+                          (u) =>
+                            String(u.name || "").trim().toLowerCase() ===
+                            String(lead.center).trim().toLowerCase()
+                        )
+                      : null);
+                  const displayUnitName =
+                    ownerUnit?.name ||
+                    assignedObj?.unit_name ||
+                    resolvedUnit?.name ||
+                    lead.center ||
+                    "Unassigned";
+                  const unitHeadName =
+                    resolvedUnit?.head_name ||
+                    (assignedObj?.role === "UnitHead" ? assignedObj.name : null);
 
-                <div>
-                  <label className="block text-[11px] text-slate-500 mb-1">
-                    Assigned Counsellor
-                  </label>
-                  {canAssignCounsellor ? (
-                    <select
-                      value={lead.counsellor || ""}
-                      onChange={(e) => onCounsellorChange?.(lead.id, e.target.value)}
-                      className="w-full h-8 px-2 rounded-md border border-slate-200 text-xs bg-white outline-none focus:border-[#8B1E1E]"
-                    >
-                      <option value="">Unassigned</option>
-                      {counsellorOptions.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <div className="font-medium text-slate-800">
-                      {lead.counsellor || "Unassigned"}
-                    </div>
-                  )}
-                </div>
+                  return (
+                    <>
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="block text-[11px] text-slate-500">
+                            Unit / Center
+                          </label>
+                          {currentRoleKey === "ADMIN" && onTransferLead && (
+                            <button
+                              type="button"
+                              onClick={() => setTransferModalOpen(true)}
+                              className="text-[10px] font-semibold text-[#8B1E1E] hover:underline cursor-pointer"
+                            >
+                              Transfer Lead
+                            </button>
+                          )}
+                        </div>
+                        <div className="font-medium text-slate-800">
+                          {displayUnitName}
+                        </div>
+                        {unitHeadName && (
+                          <div className="mt-1 text-[11px] text-slate-500 flex items-center gap-1">
+                            <span>Unit Head:</span>
+                            <span className="font-semibold text-purple-700">
+                              {unitHeadName}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] text-slate-500 mb-1">
+                          Assigned Counsellor
+                        </label>
+                        {currentRoleKey === "ADMIN" && onTransferLead ? (
+                          <button
+                            type="button"
+                            onClick={() => setTransferModalOpen(true)}
+                            className="w-full h-8 px-2.5 rounded-md border border-slate-200 bg-white hover:bg-rose-50 hover:border-rose-200 text-xs font-medium text-slate-800 flex items-center justify-between transition-colors cursor-pointer"
+                          >
+                            <span className="truncate">{lead.counsellor || "Unassigned"}</span>
+                            <span className="text-[10px] font-semibold text-[#8B1E1E]">Change</span>
+                          </button>
+                        ) : canAssignCounsellor ? (
+                          <select
+                            value={lead.counsellor || ""}
+                            onChange={(e) => {
+                              const nextName = e.target.value;
+                              onCounsellorChange?.(lead.id, nextName);
+                              if (currentRoleKey === "ADMIN" && onUnitChange && nextName) {
+                                const nextObj = rawCounsellors.find(
+                                  (c) =>
+                                    String(c.name || "").trim().toLowerCase() ===
+                                    String(nextName).trim().toLowerCase()
+                                );
+                                if (nextObj?.unit_id) {
+                                  const nextUnit = unitOptions.find(
+                                    (u) => Number(u.id) === Number(nextObj.unit_id)
+                                  );
+                                  if (nextUnit && Number(nextUnit.id) !== Number(lead.unit_id)) {
+                                    onUnitChange(lead.id, nextUnit);
+                                  }
+                                }
+                              }
+                            }}
+                            className="w-full h-8 px-2 rounded-md border border-slate-200 text-xs bg-white outline-none focus:border-[#8B1E1E]"
+                          >
+                            <option value="">Unassigned</option>
+                            {rawCounsellors.length > 0
+                              ? rawCounsellors.map((c) => {
+                                  const unitObj = c.unit_id
+                                    ? unitOptions.find((u) => Number(u.id) === Number(c.unit_id))
+                                    : unitOptions.find((u) => Number(u.head_user_id) === Number(c.id));
+                                  const unitLabel = c.unit_name || unitObj?.name || "No Unit";
+                                  return (
+                                    <option key={c.id} value={c.name}>
+                                      {c.name} — {unitLabel}
+                                    </option>
+                                  );
+                                })
+                              : counsellorOptions.map((c, idx) => (
+                                  <option key={`${c}-${idx}`} value={c}>
+                                    {c}
+                                  </option>
+                                ))}
+                          </select>
+                        ) : (
+                          <div className="font-medium text-slate-800">
+                            {lead.counsellor || "Unassigned"}
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  );
+                })()}
 
                 <div>
                   <label className="block text-[11px] text-slate-500 mb-1">Course</label>
@@ -745,6 +848,7 @@ export function DesktopLeadDetailView({
                   ).length,
                 },
                 ...(canUseEmailTab ? [{ id: "email", label: "Email" }] : []),
+                ...(canUseRevenueTab ? [{ id: "revenue", label: "Revenue" }] : []),
                 { id: "aps", label: "APS Portal" },
               ].map((t) => {
                 const isActive = activeTab === t.id;
@@ -1084,6 +1188,18 @@ export function DesktopLeadDetailView({
               <LeadEmailTab key={lead.id} lead={lead} />
             )}
 
+            {canUseRevenueTab && activeTab === "revenue" && (
+              <LeadRevenueTab
+                key={lead.id}
+                lead={lead}
+                collegeOptions={collegeOptions}
+                courseOptions={courseOptions}
+                onApproved={(id) => {
+                  if (id) setLockedLeadIds((prev) => ({ ...prev, [id]: true }));
+                }}
+              />
+            )}
+
             {activeTab === "aps" && (
               <div className="relative w-full h-[calc(100vh-11rem)] min-h-[560px] rounded-xl overflow-hidden border border-slate-200 bg-[#1a0507]">
                 <iframe
@@ -1100,6 +1216,15 @@ export function DesktopLeadDetailView({
           </div>
         </main>
       </div>
+
+      <TransferLeadModal
+        open={transferModalOpen}
+        onClose={() => setTransferModalOpen(false)}
+        lead={lead}
+        unitOptions={unitOptions}
+        rawCounsellors={rawCounsellors}
+        onConfirmTransfer={onTransferLead}
+      />
     </div>
   );
 }

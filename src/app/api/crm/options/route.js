@@ -16,10 +16,30 @@ export async function GET() {
       "SELECT id, name, college_id FROM courses WHERE is_active = 1 ORDER BY name ASC"
     );
     const [units] = await db.query(
-      "SELECT id, name, round_robin_enabled FROM units WHERE is_active = 1 ORDER BY name ASC"
+      `SELECT u.id, u.name, u.round_robin_enabled, u.head_user_id, usr.name AS head_name
+       FROM units u
+       LEFT JOIN users usr ON u.head_user_id = usr.id
+       WHERE u.is_active = 1
+       ORDER BY u.name ASC`
     );
     const [counsellors] = await db.query(
-      "SELECT id, name, unit_id, role FROM users WHERE role IN ('Admin', 'UnitHead', 'Counsellor') AND is_active = 1 ORDER BY FIELD(role, 'Admin', 'UnitHead', 'Counsellor'), name ASC"
+      `SELECT
+         u.id,
+         u.name,
+         u.email,
+         COALESCE(
+           u.unit_id,
+           (SELECT un2.id FROM units un2 WHERE un2.head_user_id = u.id AND un2.is_active = 1 ORDER BY un2.id ASC LIMIT 1)
+         ) AS unit_id,
+         COALESCE(
+           un.name,
+           (SELECT GROUP_CONCAT(un2.name ORDER BY un2.name ASC SEPARATOR ', ') FROM units un2 WHERE un2.head_user_id = u.id AND un2.is_active = 1)
+         ) AS unit_name,
+         u.role
+       FROM users u
+       LEFT JOIN units un ON u.unit_id = un.id
+       WHERE u.role IN ('Admin', 'UnitHead', 'Counsellor') AND u.is_active = 1
+       ORDER BY FIELD(u.role, 'Admin', 'UnitHead', 'Counsellor'), u.name ASC, u.id ASC`
     );
     let sources = [];
     try {

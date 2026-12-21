@@ -684,6 +684,7 @@ export async function distributeBulkLeads({
   unitIdentifiers = [],
   mode = "distribute",
   actor = "System",
+  counsellorIds = [],
   counsellorNames = [],
 }) {
   const rawUnitIds = Array.isArray(unitIdentifiers) && unitIdentifiers.length > 0
@@ -700,11 +701,14 @@ export async function distributeBulkLeads({
     }
   }
   const unit = targetUnits[0] || null;
+  const selectedCounsellorIds = Array.isArray(counsellorIds)
+    ? counsellorIds.map((id) => Number(id)).filter((id) => Number.isFinite(id) && id > 0)
+    : [];
   const selectedCounsellors = Array.isArray(counsellorNames)
     ? counsellorNames.map((n) => String(n || "").trim()).filter(Boolean)
     : [];
 
-  if (targetUnits.length === 0 && selectedCounsellors.length === 0) {
+  if (targetUnits.length === 0 && selectedCounsellorIds.length === 0 && selectedCounsellors.length === 0) {
     throw new Error(`Target Unit "${unitIdentifier}" not found.`);
   }
 
@@ -713,12 +717,24 @@ export async function distributeBulkLeads({
     ? targetUnits.some((u) => Boolean(u.round_robin_enabled))
     : true;
 
-  // Fetch active eligible counsellors ONLY from units with Round Robin enabled
+  // Fetch active eligible assignees (match by unique user ID when provided — never merge by name)
   let eligibleCounsellors = [];
-  if (isDistribute && selectedCounsellors.length > 0) {
+  if (isDistribute && selectedCounsellorIds.length > 0) {
+    const ph = selectedCounsellorIds.map(() => "?").join(", ");
+    const [rows] = await db.query(
+      `SELECT u.id, u.name, u.email, u.role, u.employee_id, u.unit_id, un.name AS unit_name
+       FROM users u
+       LEFT JOIN units un ON u.unit_id = un.id
+       WHERE u.is_active = 1
+         AND u.id IN (${ph})
+       ORDER BY u.id ASC`,
+      selectedCounsellorIds
+    );
+    eligibleCounsellors = rows;
+  } else if (isDistribute && selectedCounsellors.length > 0) {
     const ph = selectedCounsellors.map(() => "?").join(", ");
     const [rows] = await db.query(
-      `SELECT u.id, u.name, u.employee_id, u.unit_id, un.name AS unit_name
+      `SELECT u.id, u.name, u.email, u.role, u.employee_id, u.unit_id, un.name AS unit_name
        FROM users u
        INNER JOIN units un ON u.unit_id = un.id
        WHERE u.role = 'Counsellor' AND u.is_active = 1
@@ -806,12 +822,17 @@ export async function distributeBulkLeads({
       currentRotationIndex = (currentRotationIndex + 1) % eligibleCounsellors.length;
 
       totalAssigned++;
-      assignmentsByCounsellor[assignedCounsellor] = (assignmentsByCounsellor[assignedCounsellor] || 0) + 1;
+      const hasDuplicateName =
+        eligibleCounsellors.filter((c) => c.name === assignedCounsellor).length > 1;
+      const summaryKey = hasDuplicateName
+        ? `${assignedCounsellor} (${counsellor.email || counsellor.unit_name || `ID #${counsellor.id}`})`
+        : assignedCounsellor;
+      assignmentsByCounsellor[summaryKey] = (assignmentsByCounsellor[summaryKey] || 0) + 1;
 
       assignmentTimelineEvent = {
         date: now,
         event: "Lead Assigned via Round Robin",
-        detail: `Sequentially assigned to ${assignedCounsellor} (${counsellor.unit_name || unit?.name || "Round Robin"}) during bulk upload by ${actor}`,
+        detail: `Sequentially assigned to ${summaryKey} (${counsellor.unit_name || unit?.name || "Round Robin"}) during bulk upload by ${actor}`,
       };
     } else {
       totalUnassigned++;
@@ -827,8 +848,8 @@ export async function distributeBulkLeads({
     }
 
     const pickedObj =
-      assignedCounsellor && eligibleCounsellors.length > 0
-        ? eligibleCounsellors.find((c) => c.name === assignedCounsellor)
+      assignedCounsellorId && eligibleCounsellors.length > 0
+        ? eligibleCounsellors.find((c) => c.id === assignedCounsellorId)
         : null;
     const roundRobinUnit = targetUnits.length > 0 ? targetUnits[i % targetUnits.length] : null;
     const resolvedUnitName = pickedObj?.unit_name || roundRobinUnit?.name || unit?.name || row.center || null;
