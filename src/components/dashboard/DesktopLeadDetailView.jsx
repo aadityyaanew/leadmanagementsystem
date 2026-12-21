@@ -116,6 +116,7 @@ export function DesktopLeadDetailView({
   const { currentRoleKey } = useLeads();
   const { session, userRoleKey } = useAuth();
   const canUseEmailTab =
+    currentRoleKey === "ADMIN" ||
     userRoleKey === "ADMIN" ||
     session?.role === "Admin" ||
     Boolean(session?.allow_lead_email);
@@ -749,6 +750,7 @@ export function DesktopLeadDetailView({
                   ).length,
                 },
                 ...(canUseEmailTab ? [{ id: "email", label: "Email" }] : []),
+                { id: "aps", label: "APS Portal" },
               ].map((t) => {
                 const isActive = activeTab === t.id;
                 return (
@@ -1085,6 +1087,20 @@ export function DesktopLeadDetailView({
 
             {canUseEmailTab && activeTab === "email" && (
               <LeadEmailTab key={lead.id} lead={lead} />
+            )}
+
+            {activeTab === "aps" && (
+              <div className="relative w-full h-[calc(100vh-11rem)] min-h-[560px] rounded-xl overflow-hidden border border-slate-200 bg-[#1a0507]">
+                <iframe
+                  src={(
+                    process.env.NEXT_PUBLIC_APS_URL ||
+                    "https://aps.comparedegree.com"
+                  ).replace(/\/+$/, "")}
+                  title="APS Portal"
+                  className="w-full h-full border-0 block"
+                  allow="clipboard-read; clipboard-write; fullscreen"
+                />
+              </div>
             )}
           </div>
         </main>

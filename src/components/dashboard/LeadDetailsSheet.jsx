@@ -75,6 +75,7 @@ export function LeadDetailsSheet({
   const { currentRoleKey } = useLeads();
   const { session, userRoleKey } = useAuth();
   const canUseEmailTab =
+    currentRoleKey === "ADMIN" ||
     userRoleKey === "ADMIN" ||
     session?.role === "Admin" ||
     Boolean(session?.allow_lead_email);
@@ -530,6 +531,18 @@ export function LeadDetailsSheet({
             Email
           </button>
         )}
+
+        <button
+          onClick={() => setActiveTab("aps")}
+          className={cn(
+            "py-2.5 px-3 border-b-2 font-semibold transition-colors whitespace-nowrap shrink-0",
+            activeTab === "aps"
+              ? "border-[#8B1E1E] text-[#8B1E1E]"
+              : "border-transparent text-slate-500 hover:text-slate-900"
+          )}
+        >
+          APS Portal
+        </button>
       </div>
 
       {/* Content Area */}
@@ -1309,6 +1322,21 @@ export function LeadDetailsSheet({
         {/* EMAIL TAB */}
         {canUseEmailTab && activeTab === "email" && (
           <LeadEmailTab key={lead.id} lead={lead} />
+        )}
+
+        {/* APS PORTAL TAB */}
+        {activeTab === "aps" && (
+          <div className="relative w-full h-[70vh] min-h-[480px] rounded-xl overflow-hidden border border-slate-200 bg-[#1a0507]">
+            <iframe
+              src={(
+                process.env.NEXT_PUBLIC_APS_URL ||
+                "https://aps.comparedegree.com"
+              ).replace(/\/+$/, "")}
+              title="APS Portal"
+              className="w-full h-full border-0 block"
+              allow="clipboard-read; clipboard-write; fullscreen"
+            />
+          </div>
         )}
       </SheetContent>
 
