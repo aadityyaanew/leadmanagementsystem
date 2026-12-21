@@ -462,12 +462,60 @@ export function AchievementsView() {
                     Target vs Achievement ({targetMonth})
                   </span>
                 </div>
-                <input
-                  type="month"
-                  value={targetMonth}
-                  onChange={(e) => setTargetMonth(e.target.value)}
-                  className="h-8 px-2.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800"
-                />
+                <div className="flex items-center gap-2">
+                  <select
+                    value={targetMonth.split("-")[1] || "01"}
+                    onChange={(e) => {
+                      const yr = targetMonth.split("-")[0] || String(new Date().getFullYear());
+                      setTargetMonth(`${yr}-${e.target.value}`);
+                    }}
+                    className="h-8 px-2.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#8B1E1E]/25 focus:border-[#8B1E1E]"
+                    aria-label="Select month"
+                  >
+                    {[
+                      { v: "01", l: "January" },
+                      { v: "02", l: "February" },
+                      { v: "03", l: "March" },
+                      { v: "04", l: "April" },
+                      { v: "05", l: "May" },
+                      { v: "06", l: "June" },
+                      { v: "07", l: "July" },
+                      { v: "08", l: "August" },
+                      { v: "09", l: "September" },
+                      { v: "10", l: "October" },
+                      { v: "11", l: "November" },
+                      { v: "12", l: "December" },
+                    ].map((m) => (
+                      <option key={m.v} value={m.v}>
+                        {m.l}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={targetMonth.split("-")[0] || String(new Date().getFullYear())}
+                    onChange={(e) => {
+                      const mo = targetMonth.split("-")[1] || "01";
+                      setTargetMonth(`${e.target.value}-${mo}`);
+                    }}
+                    className="h-8 px-2.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#8B1E1E]/25 focus:border-[#8B1E1E]"
+                    aria-label="Select year"
+                  >
+                    {Array.from(
+                      new Set([
+                        ...years.map(String),
+                        ...Array.from({ length: 7 }, (_, i) =>
+                          String(new Date().getFullYear() - 2 + i)
+                        ),
+                      ])
+                    )
+                      .sort((a, b) => a.localeCompare(b))
+                      .map((y) => (
+                        <option key={y} value={y}>
+                          {y}
+                        </option>
+                      ))}
+                  </select>
+                </div>
               </div>
 
               {isAdmin && (
