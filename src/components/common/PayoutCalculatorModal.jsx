@@ -68,21 +68,21 @@ export function PayoutCalculatorModal({ open, onClose }) {
     const gRate = gstMode === "none" ? 0 : Math.max(0, Number(gstRate) || 0);
     const tRate = Math.max(0, Number(tdsRate) || 0);
 
-    const grossCommission = fees * (commPct / 100);
     const subventionCost =
       subventionType === "percent" ? fees * (subVal / 100) : subVal;
-    const afterSubvention = Math.max(0, grossCommission - subventionCost);
+    const eligibleAmount = Math.max(0, fees - subventionCost);
+    const grossCommission = eligibleAmount * (commPct / 100);
 
-    let taxableBase = afterSubvention;
+    let taxableBase = grossCommission;
     let gstAmount = 0;
-    let invoiceTotal = afterSubvention;
+    let invoiceTotal = grossCommission;
 
     if (gstMode === "exclusive" && gRate > 0) {
-      taxableBase = afterSubvention;
+      taxableBase = grossCommission;
       gstAmount = taxableBase * (gRate / 100);
       invoiceTotal = taxableBase + gstAmount;
     } else if (gstMode === "inclusive" && gRate > 0) {
-      invoiceTotal = afterSubvention;
+      invoiceTotal = grossCommission;
       taxableBase = invoiceTotal / (1 + gRate / 100);
       gstAmount = invoiceTotal - taxableBase;
     }
@@ -94,9 +94,9 @@ export function PayoutCalculatorModal({ open, onClose }) {
     return {
       fees,
       commPct,
-      grossCommission,
       subventionCost,
-      afterSubvention,
+      eligibleAmount,
+      grossCommission,
       gRate,
       taxableBase,
       gstAmount,
@@ -138,7 +138,6 @@ export function PayoutCalculatorModal({ open, onClose }) {
       `Admin Payout Summary (CompareDegree)`,
       `Course Fees: ${formatINR(result.fees)}`,
       `Payment Plan: ${tenureLabel}`,
-      `Gross Commission (${result.commPct}%): ${formatINR(result.grossCommission)}`,
     ];
     if (result.subventionCost > 0) {
       const subMeta =
@@ -146,8 +145,9 @@ export function PayoutCalculatorModal({ open, onClose }) {
           ? `${tenureLabel} · ${subventionValue}%`
           : `${tenureLabel} · Flat`;
       lines.push(`Subvention Deduction (${subMeta}): -${formatINR(result.subventionCost)}`);
-      lines.push(`After Subvention: ${formatINR(result.afterSubvention)}`);
+      lines.push(`Eligible Amount: ${formatINR(result.eligibleAmount)}`);
     }
+    lines.push(`Commission (${result.commPct}%): ${formatINR(result.grossCommission)}`);
     lines.push(`Taxable Base (ex-GST): ${formatINR(result.taxableBase)}`);
     lines.push(`GST (${gstLabel}): ${formatINR(result.gstAmount)}`);
     lines.push(`Invoice Total: ${formatINR(result.invoiceTotal)}`);
@@ -476,12 +476,12 @@ export function PayoutCalculatorModal({ open, onClose }) {
 
               {/* Detailed Breakdown */}
               <div className="rounded-2xl border border-slate-200 divide-y divide-slate-100 text-xs overflow-hidden">
-                <div className="flex items-center justify-between px-4 py-2 bg-white">
-                  <span className="text-slate-500 font-medium">Gross Commission ({result.commPct}%)</span>
-                  <span className="font-semibold text-slate-900">{formatINR(result.grossCommission)}</span>
-                </div>
                 {result.subventionCost > 0 && (
                   <>
+                    <div className="flex items-center justify-between px-4 py-2 bg-white">
+                      <span className="text-slate-500 font-medium">Course Fees</span>
+                      <span className="font-semibold text-slate-900">{formatINR(result.fees)}</span>
+                    </div>
                     <div className="flex items-center justify-between px-4 py-2 bg-rose-50/40">
                       <span className="text-rose-700 font-medium">
                         Subvention{emiTenure > 0 ? ` (${emiTenure}m EMI)` : ""}{subventionType === "percent" ? ` · ${subventionValue}%` : " · Flat"}
@@ -489,11 +489,15 @@ export function PayoutCalculatorModal({ open, onClose }) {
                       <span className="font-semibold text-rose-700">−{formatINR(result.subventionCost)}</span>
                     </div>
                     <div className="flex items-center justify-between px-4 py-2 bg-white">
-                      <span className="text-slate-500 font-medium">After Subvention</span>
-                      <span className="font-semibold text-slate-900">{formatINR(result.afterSubvention)}</span>
+                      <span className="text-slate-500 font-medium">Eligible Amount</span>
+                      <span className="font-semibold text-slate-900">{formatINR(result.eligibleAmount)}</span>
                     </div>
                   </>
                 )}
+                <div className="flex items-center justify-between px-4 py-2 bg-white">
+                  <span className="text-slate-500 font-medium">Commission ({result.commPct}%)</span>
+                  <span className="font-semibold text-slate-900">{formatINR(result.grossCommission)}</span>
+                </div>
                 <div className="flex items-center justify-between px-4 py-2 bg-white">
                   <span className="text-slate-500 font-medium">Taxable Base (ex-GST)</span>
                   <span className="font-semibold text-slate-900">{formatINR(result.taxableBase)}</span>
