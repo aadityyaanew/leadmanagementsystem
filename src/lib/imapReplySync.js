@@ -61,7 +61,7 @@ export async function syncInboundEmailReplies(
   if (isSyncing) {
     return { skipped: true, reason: "already_running", imported: 0 };
   }
-  if (!force && now - lastSyncAt < 30_000) {
+  if (!force && now - lastSyncAt < 15_000) {
     return { skipped: true, reason: "throttled", imported: 0 };
   }
 

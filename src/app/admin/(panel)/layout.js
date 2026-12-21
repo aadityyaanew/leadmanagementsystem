@@ -25,6 +25,7 @@ import {
   UserPlus,
   TrendingUp,
   Mail,
+  Globe,
 } from "lucide-react";
 import { EmiCalculatorModal } from "@/components/common/EmiCalculatorModal";
 import { PayoutCalculatorModal } from "@/components/common/PayoutCalculatorModal";
@@ -41,6 +42,7 @@ const NAV_ITEMS = [
   { href: "/admin/referrals",    label: "Referrals",     icon: UserPlus },
   { href: "/admin/insights",     label: "Insights",      icon: TrendingUp },
   { href: "/admin/email-templates", label: "Email Templates", icon: Mail },
+  { href: "/admin/aps",          label: "APS Portal",    icon: Globe },
   { href: "/admin/reports",      label: "Reports",      icon: BarChart3 },
 ];
 

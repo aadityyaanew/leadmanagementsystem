@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getDbPool, initDatabase } from "@/lib/db";
+import { triggerEmailReplySyncBackground } from "@/lib/imapReplySync";
 import { SESSION_COOKIE, parseSessionCookie } from "@/lib/auth";
 import { autoDistributePendingLeads } from "@/lib/leadDistribution";
 
@@ -19,6 +20,7 @@ export async function GET(request) {
   try {
     await initDatabase();
     const db = getDbPool();
+    triggerEmailReplySyncBackground(db);
     await autoDistributePendingLeads(db);
 
     // First try request.cookies (often more reliable in edge/Next.js API routes)

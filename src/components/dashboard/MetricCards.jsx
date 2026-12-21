@@ -9,6 +9,7 @@ import {
   Banknote,
   TrendingUp,
   RefreshCw,
+  PhoneCall,
 } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { cn } from "@/lib/utils";
@@ -38,6 +39,18 @@ export function MetricCards({ metrics, activePresetFilter, onSelectPresetFilter 
       borderAccent: "hover:border-blue-300",
       badge: `${metrics.newLeads ?? metrics.pendingAdmissions} leads`,
       badgeVariant: "brand",
+    },
+    {
+      id: "ATTEMPTING_TO_CALL",
+      title: "Attempting to call",
+      value: metrics.attemptingCall ?? 0,
+      subtext: "Outreach in progress",
+      icon: PhoneCall,
+      iconColor: "text-indigo-700",
+      iconBg: "bg-indigo-50",
+      borderAccent: "hover:border-indigo-300",
+      badge: "Calling",
+      badgeVariant: "default",
     },
     {
       id: "HOT_LEADS",
@@ -102,7 +115,7 @@ export function MetricCards({ metrics, activePresetFilter, onSelectPresetFilter 
   ];
 
   return (
-    <div className="grid grid-cols-2 gap-2.5 sm:gap-3 sm:grid-cols-4 lg:grid-cols-7 mb-4 sm:mb-6">
+    <div className="grid grid-cols-2 gap-2.5 sm:gap-3 sm:grid-cols-4 xl:grid-cols-8 mb-4 sm:mb-6">
       {cards.map((card) => {
         const Icon = card.icon;
         const isSelected =

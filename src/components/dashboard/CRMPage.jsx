@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Plus,
   RefreshCw,
+  PhoneCall,
 } from "lucide-react";
 import { Header } from "@/components/layout/Header";
 import { MetricCards } from "@/components/dashboard/MetricCards";
@@ -680,14 +681,21 @@ export function CRMPage({ embedded = false }) {
   }, [visibleLeads, metricDateFrom, metricDateTo]);
 
   const scopedMetrics = useMemo(() => {
+    const attemptingAll = visibleLeads.filter(
+      (l) => String(l.status || "").toLowerCase() === "attempting to call"
+    ).length;
     if (!metricDateFrom && !metricDateTo) {
       return {
         ...metrics,
+        attemptingCall: attemptingAll,
         recaptured: visibleLeads.filter((l) => Number(l.duplicateCount || 0) > 0).length,
       };
     }
     const total = dateScopedLeads.length;
     const newLeads = dateScopedLeads.filter((l) => l.status === "New Lead").length;
+    const attemptingCall = dateScopedLeads.filter(
+      (l) => String(l.status || "").toLowerCase() === "attempting to call"
+    ).length;
     const hotLeads = dateScopedLeads.filter((l) => l.status === "Hot").length;
     const registrationPaid = dateScopedLeads.filter((l) => l.status === "Registration Paid").length;
     const feesPaid = dateScopedLeads.filter((l) => l.status === "Fees Collected").length;
@@ -699,6 +707,7 @@ export function CRMPage({ embedded = false }) {
       total,
       newLeads,
       pendingAdmissions: newLeads,
+      attemptingCall,
       hotLeads,
       registrationPaid,
       feesPaid,
@@ -751,6 +760,10 @@ export function CRMPage({ embedded = false }) {
       result = result.filter((l) => l.leadType === "Duplicate");
     } else if (presetFilter === "NEW_LEAD" || presetFilter === "PENDING") {
       result = result.filter((l) => l.status === "New Lead");
+    } else if (presetFilter === "ATTEMPTING_TO_CALL") {
+      result = result.filter(
+        (l) => String(l.status || "").toLowerCase() === "attempting to call"
+      );
     } else if (presetFilter === "REGISTRATION_PAID") {
       result = result.filter((l) => l.status === "Registration Paid");
     } else if (presetFilter === "HOT_LEADS") {
@@ -890,6 +903,7 @@ export function CRMPage({ embedded = false }) {
           <div className="flex items-center gap-1.5 overflow-x-auto pb-2 text-xs font-medium no-scrollbar">
             <button onClick={() => setPresetFilter("ALL")} className={`px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 ${presetFilter === "ALL" ? "bg-[#8B1E1E] text-white border-[#8B1E1E] shadow-xs font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}>Total ({scopedMetrics.total})</button>
             <button onClick={() => setPresetFilter("NEW_LEAD")} className={`px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 flex items-center gap-1 ${presetFilter === "NEW_LEAD" || presetFilter === "PENDING" ? "bg-blue-700 text-white border-blue-700 font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}><Clock className="h-3 w-3" />New ({scopedMetrics.newLeads})</button>
+            <button onClick={() => setPresetFilter("ATTEMPTING_TO_CALL")} className={`px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 flex items-center gap-1 ${presetFilter === "ATTEMPTING_TO_CALL" ? "bg-indigo-700 text-white border-indigo-700 font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}><PhoneCall className="h-3 w-3" />Calling ({scopedMetrics.attemptingCall})</button>
             <button onClick={() => setPresetFilter("HOT_LEADS")} className={`px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 flex items-center gap-1 ${presetFilter === "HOT_LEADS" ? "bg-amber-700 text-white border-amber-700 font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}><span className="h-1.5 w-1.5 rounded-full bg-amber-500" />Hot ({scopedMetrics.hotLeads})</button>
             <button onClick={() => setPresetFilter("REGISTRATION_PAID")} className={`px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 ${presetFilter === "REGISTRATION_PAID" ? "bg-purple-700 text-white border-purple-700 font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}>Reg. Paid ({scopedMetrics.registrationPaid})</button>
             <button onClick={() => setPresetFilter("FEES_PAID")} className={`px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 ${presetFilter === "FEES_PAID" ? "bg-teal-700 text-white border-teal-700 font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}>Fees ({scopedMetrics.feesPaid})</button>
@@ -1028,6 +1042,17 @@ export function CRMPage({ embedded = false }) {
           >
             <Clock className="h-3 w-3" />
             <span>New Leads ({scopedMetrics.newLeads})</span>
+          </button>
+          <button
+            onClick={() => setPresetFilter("ATTEMPTING_TO_CALL")}
+            className={`px-3 py-1.5 rounded-lg border transition-all flex items-center gap-1.5 ${
+              presetFilter === "ATTEMPTING_TO_CALL"
+                ? "bg-indigo-700 text-white border-indigo-700 shadow-xs font-semibold"
+                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+            }`}
+          >
+            <PhoneCall className="h-3 w-3" />
+            <span>Attempting to call ({scopedMetrics.attemptingCall})</span>
           </button>
           <button
             onClick={() => setPresetFilter("HOT_LEADS")}

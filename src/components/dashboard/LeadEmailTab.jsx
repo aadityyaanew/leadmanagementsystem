@@ -92,22 +92,46 @@ export function LeadEmailTab({ lead }) {
   useEffect(() => {
     if (!leadId) return;
     let active = true;
-    fetch(`/api/crm/send-email?leadId=${encodeURIComponent(leadId)}`, {
-      cache: "no-store",
-    })
-      .then((res) => res.json())
-      .then((data) => {
-        if (!active) return;
-        if (data?.success && Array.isArray(data.emails)) {
-          setEmails(data.emails);
-        }
+
+    const loadHistory = () => {
+      fetch(`/api/crm/send-email?leadId=${encodeURIComponent(leadId)}`, {
+        cache: "no-store",
       })
-      .catch(() => {})
-      .finally(() => {
-        if (active) setLoadingHistory(false);
-      });
+        .then((res) => res.json())
+        .then((data) => {
+          if (!active) return;
+          if (data?.success && Array.isArray(data.emails)) {
+            setEmails(data.emails);
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (active) setLoadingHistory(false);
+        });
+    };
+
+    loadHistory();
+
+    // Auto-poll every 15s while tab is visible so replies appear automatically
+    const intervalId = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        loadHistory();
+      }
+    }, 15000);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        loadHistory();
+      }
+    };
+    window.addEventListener("focus", handleVisibility);
+    document.addEventListener("visibilitychange", handleVisibility);
+
     return () => {
       active = false;
+      clearInterval(intervalId);
+      window.removeEventListener("focus", handleVisibility);
+      document.removeEventListener("visibilitychange", handleVisibility);
     };
   }, [leadId]);
 
