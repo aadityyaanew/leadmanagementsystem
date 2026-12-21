@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { RefreshCw } from "lucide-react";
 
 const APS_URL = (
@@ -8,8 +8,35 @@ const APS_URL = (
 ).replace(/\/+$/, "");
 
 export default function AdminApsPortalPage() {
+  const containerRef = useRef(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [loaded, setLoaded] = useState(false);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    const updateSize = () => {
+      const rect = el.getBoundingClientRect();
+      const w = Math.floor(rect.width);
+      const h = Math.floor(rect.height);
+      if (w > 0 && h > 0) {
+        setSize((prev) =>
+          prev.width === w && prev.height === h ? prev : { width: w, height: h }
+        );
+      }
+    };
+
+    updateSize();
+    const observer = new ResizeObserver(updateSize);
+    observer.observe(el);
+    window.addEventListener("resize", updateSize);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", updateSize);
+    };
+  }, []);
 
   const handleReload = () => {
     setLoaded(false);
@@ -17,8 +44,11 @@ export default function AdminApsPortalPage() {
   };
 
   return (
-    <div className="relative w-full h-full min-h-[calc(100vh-3.5rem)] lg:min-h-screen bg-[#1a0507] overflow-hidden">
-      {/* Floating Reload Button (cleanly positioned inside viewport) */}
+    <div
+      ref={containerRef}
+      className="relative w-full h-[calc(100dvh-3.5rem)] lg:h-dvh bg-[#1a0507] overflow-hidden"
+    >
+      {/* Floating Reload Button */}
       <button
         type="button"
         onClick={handleReload}
@@ -45,7 +75,17 @@ export default function AdminApsPortalPage() {
         src={APS_URL}
         title="APS Portal"
         onLoad={() => setLoaded(true)}
-        className="w-full h-full min-h-[calc(100vh-3.5rem)] lg:min-h-screen border-0 block"
+        width={size.width > 0 ? size.width : "100%"}
+        height={size.height > 0 ? size.height : "100%"}
+        style={{
+          display: "block",
+          border: 0,
+          width: size.width > 0 ? `${size.width}px` : "100%",
+          height: size.height > 0 ? `${size.height}px` : "100%",
+          maxWidth: "none",
+          maxHeight: "none",
+          transform: "none",
+        }}
         allow="clipboard-read; clipboard-write; fullscreen"
       />
     </div>

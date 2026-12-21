@@ -110,7 +110,7 @@ export function CRMPage({ embedded = false }) {
     email: true,
     college: true,
     course: true,
-    leadType: true,
+    leadType: false,
     center: true,
     counsellor: true,
     status: true,

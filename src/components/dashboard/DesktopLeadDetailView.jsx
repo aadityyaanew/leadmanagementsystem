@@ -338,11 +338,6 @@ export function DesktopLeadDetailView({
                 >
                   {lead.status || "New Lead"}
                 </span>
-                {lead.leadType && (
-                  <span className="text-[11px] text-slate-500 font-medium">
-                    {lead.leadType}
-                  </span>
-                )}
               </div>
 
               {/* Quick Action Grid */}
