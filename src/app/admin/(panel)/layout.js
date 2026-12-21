@@ -115,10 +115,8 @@ export default function AdminLayout({ children }) {
     );
   }
 
-  const isApsPage = pathname === "/admin/aps";
-
   return (
-    <div className={`${isApsPage ? "h-dvh overflow-hidden" : "min-h-screen"} bg-[#FBFBFC] flex`}>
+    <div className="min-h-screen bg-[#FBFBFC] flex">
       {/* Mobile overlay */}
       {sidebarOpen && (
         <div
@@ -229,10 +227,10 @@ export default function AdminLayout({ children }) {
       </aside>
 
       {/* ── Main content ─────────────────────────────────────────────────── */}
-      <div className={`flex-1 flex flex-col min-w-0 ${isApsPage ? "h-dvh overflow-hidden" : ""}`}>
+      <div className="flex-1 flex flex-col min-w-0">
         {/* Mobile / collapsed-desktop top bar */}
         <div
-          className={`${isApsPage ? "flex-shrink-0" : "sticky top-0"} z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-4 h-14 flex items-center justify-between shadow-xs
+          className={`sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-4 h-14 flex items-center justify-between shadow-xs
             ${!desktopCollapsed ? "lg:hidden" : ""}`}
         >
           <button
@@ -245,7 +243,7 @@ export default function AdminLayout({ children }) {
           <div className="w-9" />
         </div>
 
-        <main className={`flex-1 min-h-0 ${isApsPage ? "overflow-hidden" : "overflow-y-auto"}`}>
+        <main className="flex-1 overflow-y-auto">
           {children}
         </main>
       </div>

@@ -17,8 +17,8 @@ export default function AdminApsPortalPage() {
   };
 
   return (
-    <div className="relative w-full h-full bg-[#1a0507]">
-      {/* Floating Reload Button (fixed below mobile top bar) */}
+    <div className="relative w-full min-h-[calc(100vh-3.5rem)] lg:min-h-screen bg-[#1a0507]">
+      {/* Floating Reload Button */}
       <button
         type="button"
         onClick={handleReload}
@@ -45,7 +45,7 @@ export default function AdminApsPortalPage() {
         src={APS_URL}
         title="APS Portal"
         onLoad={() => setLoaded(true)}
-        className="w-full h-full border-0 block"
+        className="w-full h-[calc(100vh-3.5rem)] lg:h-screen border-0 block"
         allow="clipboard-read; clipboard-write; fullscreen"
       />
     </div>
