@@ -13,6 +13,7 @@ import {
   fireAndForgetBatchEmails,
 } from "@/lib/mailer";
 import { triggerUncalledLeadRemindersBackground } from "@/lib/leadReminders";
+import { triggerEmailReplySyncBackground } from "@/lib/imapReplySync";
 
 export const dynamic = "force-dynamic";
 
@@ -84,6 +85,7 @@ export async function GET(request) {
     await reconcileRecordsWithAdmin(db);
     await autoDistributePendingLeads(db);
     triggerUncalledLeadRemindersBackground(db, { minutesThreshold: 15 });
+    triggerEmailReplySyncBackground(db);
     const session = await getSessionFromRequest(request);
 
     if (!session) {
@@ -169,6 +171,7 @@ export async function POST(request) {
     await reconcileRecordsWithAdmin(db);
     await autoDistributePendingLeads(db);
     triggerUncalledLeadRemindersBackground(db, { minutesThreshold: 15 });
+    triggerEmailReplySyncBackground(db);
     const session = await getSessionFromRequest(request);
     const body = await request.json();
     const actor = session?.name || "System";
@@ -372,6 +375,7 @@ export async function PUT(request) {
     await reconcileRecordsWithAdmin(db);
     await autoDistributePendingLeads(db);
     triggerUncalledLeadRemindersBackground(db, { minutesThreshold: 15 });
+    triggerEmailReplySyncBackground(db);
     const session = await getSessionFromRequest(request);
     const body = await request.json();
 
@@ -757,6 +761,7 @@ export async function DELETE(request) {
     await reconcileRecordsWithAdmin(db);
     await autoDistributePendingLeads(db);
     triggerUncalledLeadRemindersBackground(db, { minutesThreshold: 15 });
+    triggerEmailReplySyncBackground(db);
     const session = await getSessionFromRequest(request);
 
     if (!session) {

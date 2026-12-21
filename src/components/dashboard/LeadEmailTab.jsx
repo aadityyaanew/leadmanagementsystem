@@ -10,6 +10,7 @@ import {
   Clock,
   Sparkles,
   Lock,
+  RefreshCw,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -41,8 +42,37 @@ export function LeadEmailTab({ lead }) {
 
   const [emails, setEmails] = useState([]);
   const [loadingHistory, setLoadingHistory] = useState(true);
+  const [syncingReplies, setSyncingReplies] = useState(false);
   const [templates, setTemplates] = useState([]);
   const [selectedTemplateId, setSelectedTemplateId] = useState("");
+
+  const handleSyncReplies = async () => {
+    if (!leadId || syncingReplies) return;
+    setSyncingReplies(true);
+    setError("");
+    try {
+      const res = await fetch(
+        `/api/crm/send-email?leadId=${encodeURIComponent(leadId)}&sync=1`,
+        { cache: "no-store" }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (data?.success && Array.isArray(data.emails)) {
+        setEmails(data.emails);
+        const imported = Number(data.importedReplies || 0);
+        setSuccessMsg(
+          imported > 0
+            ? `Fetched ${imported} new email ${imported === 1 ? "reply" : "replies"} from inbox.`
+            : "Checked inbox — no new replies yet."
+        );
+      } else {
+        setError(data?.error || "Could not check inbox for replies.");
+      }
+    } catch {
+      setError("Network error while checking replies.");
+    } finally {
+      setSyncingReplies(false);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -314,9 +344,22 @@ export function LeadEmailTab({ lead }) {
 
       {/* Sent Emails History */}
       <div className="space-y-2.5">
-        <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-          Sent Emails ({emails.length})
-        </h4>
+        <div className="flex items-center justify-between gap-2">
+          <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+            Email History ({emails.length})
+          </h4>
+          <button
+            type="button"
+            onClick={handleSyncReplies}
+            disabled={syncingReplies}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60 cursor-pointer"
+          >
+            <RefreshCw
+              className={`h-3 w-3 ${syncingReplies ? "animate-spin text-[#8B1E1E]" : ""}`}
+            />
+            {syncingReplies ? "Checking..." : "Check Replies"}
+          </button>
+        </div>
 
         {loadingHistory ? (
           <div className="rounded-xl border border-slate-200 bg-slate-50/50 py-8 text-center text-xs text-slate-500">

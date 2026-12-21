@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { getDbPool, initDatabase } from "@/lib/db";
 import { SESSION_COOKIE, parseSessionCookie } from "@/lib/auth";
 import { sendLeadDirectEmail } from "@/lib/mailer";
+import { syncInboundEmailReplies } from "@/lib/imapReplySync";
 
 export const dynamic = "force-dynamic";
 
@@ -85,6 +86,7 @@ export async function GET(request) {
 
     const { searchParams } = new URL(request.url);
     const leadId = (searchParams.get("leadId") || "").trim();
+    const forceSync = searchParams.get("sync") === "1";
     if (!leadId) {
       return NextResponse.json({ success: false, error: "leadId is required" }, { status: 400 });
     }
@@ -111,6 +113,12 @@ export async function GET(request) {
       return NextResponse.json({ success: false, error: "Access denied" }, { status: 403 });
     }
 
+    // Automatically check IMAP inbox for new customer replies (throttled unless ?sync=1)
+    let syncResult = null;
+    try {
+      syncResult = await syncInboundEmailReplies(db, { force: forceSync });
+    } catch {}
+
     const [emails] = await db.query(
       `SELECT id, lead_id, to_email, subject, body, sent_by_name, sent_by_email,
               sent_by_role, message_id, opened_at, open_count, direction, in_reply_to, created_at
@@ -120,7 +128,11 @@ export async function GET(request) {
       [leadId]
     );
 
-    return NextResponse.json({ success: true, emails });
+    return NextResponse.json({
+      success: true,
+      emails,
+      importedReplies: Number(syncResult?.imported || 0),
+    });
   } catch (error) {
     console.error("GET /api/crm/send-email error:", error);
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
