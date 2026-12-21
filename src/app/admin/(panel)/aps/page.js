@@ -46,6 +46,7 @@ export default function AdminApsPortalPage() {
         title="APS Portal"
         onLoad={() => setLoaded(true)}
         className="w-full h-[calc(100vh-3.5rem)] lg:h-screen border-0 block"
+        style={{ overscrollBehaviorY: "contain" }}
         allow="clipboard-read; clipboard-write; fullscreen"
       />
     </div>
