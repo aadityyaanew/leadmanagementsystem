@@ -17,13 +17,13 @@ export default function AdminApsPortalPage() {
   };
 
   return (
-    <div className="relative w-full h-[calc(100svh-3.5rem)] lg:h-screen bg-[#1a0507]">
-      {/* Floating Reload Button (clears mobile header, stays visible) */}
+    <div className="relative w-full h-full bg-[#1a0507]">
+      {/* Floating Reload Button (fixed below mobile top bar) */}
       <button
         type="button"
         onClick={handleReload}
         title="Reload APS Portal"
-        className="fixed top-[4.25rem] right-3 lg:top-3 lg:right-3 z-20 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/20 bg-white/95 backdrop-blur-sm text-xs font-semibold text-slate-800 hover:bg-white shadow-lg cursor-pointer"
+        className="absolute top-3 right-3 z-20 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/20 bg-white/95 backdrop-blur-sm text-xs font-semibold text-slate-800 hover:bg-white shadow-lg cursor-pointer"
       >
         <RefreshCw
           className={`h-3.5 w-3.5 ${!loaded ? "animate-spin text-[#8B1E1E]" : ""}`}
@@ -45,15 +45,7 @@ export default function AdminApsPortalPage() {
         src={APS_URL}
         title="APS Portal"
         onLoad={() => setLoaded(true)}
-        scrolling="yes"
         className="w-full h-full border-0 block"
-        style={{
-          width: "100%",
-          height: "100%",
-          border: 0,
-          display: "block",
-          overscrollBehavior: "auto",
-        }}
         allow="clipboard-read; clipboard-write; fullscreen"
       />
     </div>
