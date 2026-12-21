@@ -11,7 +11,17 @@ import {
 import { useToast } from "@/components/ui/Toast";
 import { cn } from "@/lib/utils";
 
-const EMPTY_FORM = { name: "", location: "", head_user_id: "", round_robin_enabled: 0, allow_lead_email: 0, allow_lead_revenue: 0, allowed_sources: [] };
+const EMPTY_FORM = {
+  name: "",
+  location: "",
+  head_user_id: "",
+  round_robin_enabled: 0,
+  allow_lead_email: 0,
+  allow_lead_revenue: 0,
+  allow_whatsapp: 0,
+  whatsapp_unit_head_monitoring: 0,
+  allowed_sources: [],
+};
 
 export default function AdminUnitsPage() {
   const { addToast } = useToast();
@@ -174,6 +184,19 @@ export default function AdminUnitsPage() {
                   </span>
                 </div>
 
+                <div className="flex items-center justify-between text-xs px-3 py-1.5 bg-slate-50 rounded-xl border border-slate-100">
+                  <span className="text-slate-500 font-medium">WhatsApp Business</span>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                      Number(u.allow_whatsapp) === 1
+                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                        : "bg-slate-100 text-slate-500 border-slate-200"
+                    }`}
+                  >
+                    {Number(u.allow_whatsapp) === 1 ? "Enabled" : "Disabled"}
+                  </span>
+                </div>
+
                 {Array.isArray(u.allowed_sources) && u.allowed_sources.length > 0 && (
                   <div className="px-3 py-2 bg-rose-50/40 rounded-xl border border-rose-100">
                     <div className="text-[10px] font-semibold text-[#8B1E1E] uppercase tracking-wide mb-1">
@@ -296,6 +319,46 @@ export default function AdminUnitsPage() {
                 </span>
               </span>
             </label>
+          </FormField>
+          <FormField label="WhatsApp Business Access">
+            <div className="space-y-2">
+              <label className="flex items-start gap-2.5 p-2.5 rounded-xl border border-slate-200 bg-slate-50/60 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.allow_whatsapp === 1 || form.allow_whatsapp === true || form.allow_whatsapp === "1"}
+                  onChange={(e) => setForm(p => ({ ...p, allow_whatsapp: e.target.checked ? 1 : 0 }))}
+                  className="mt-0.5 accent-emerald-600"
+                />
+                <span className="text-xs text-slate-800">
+                  <strong className="block">Enable WhatsApp Access</strong>
+                  <span className="text-[11px] text-slate-500">
+                    Allows counsellors in this unit to use the WhatsApp Inbox and Lead Profile WhatsApp Chat tab. Disabled by default.
+                  </span>
+                </span>
+              </label>
+              {(form.allow_whatsapp === 1 || form.allow_whatsapp === true || form.allow_whatsapp === "1") && (
+                <label className="flex items-start gap-2.5 p-2.5 rounded-xl border border-emerald-200 bg-emerald-50/40 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={
+                      form.whatsapp_unit_head_monitoring === 1 ||
+                      form.whatsapp_unit_head_monitoring === true ||
+                      form.whatsapp_unit_head_monitoring === "1"
+                    }
+                    onChange={(e) =>
+                      setForm(p => ({ ...p, whatsapp_unit_head_monitoring: e.target.checked ? 1 : 0 }))
+                    }
+                    className="mt-0.5 accent-emerald-600"
+                  />
+                  <span className="text-xs text-slate-800">
+                    <strong className="block">Unit Head Monitoring</strong>
+                    <span className="text-[11px] text-slate-500">
+                      Allows this unit&apos;s Unit Head to view, monitor, and transfer counsellor WhatsApp conversations in this unit.
+                    </span>
+                  </span>
+                </label>
+              )}
+            </div>
           </FormField>
           <FormField label="Permitted Lead Sources (Round Robin)">
             <div className="max-h-40 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/60 p-2.5 space-y-1.5">

@@ -75,6 +75,8 @@ export async function POST(request) {
       round_robin_enabled = 0,
       allow_lead_email = 0,
       allow_lead_revenue = 0,
+      allow_whatsapp = 0,
+      whatsapp_unit_head_monitoring = 0,
       allowed_sources = [],
     } = body;
 
@@ -85,11 +87,13 @@ export async function POST(request) {
     const rrVal = toRrBit(round_robin_enabled);
     const emailVal = toRrBit(allow_lead_email);
     const revenueVal = toRrBit(allow_lead_revenue);
+    const waVal = toRrBit(allow_whatsapp);
+    const waMonitorVal = toRrBit(whatsapp_unit_head_monitoring);
     const sourcesJson = JSON.stringify(Array.isArray(allowed_sources) ? allowed_sources : []);
 
     const [result] = await db.query(
-      "INSERT INTO units (name, location, head_user_id, round_robin_enabled, allow_lead_email, allow_lead_revenue, allowed_sources) VALUES (?, ?, ?, ?, ?, ?, ?)",
-      [name, location || null, head_user_id || null, rrVal, emailVal, revenueVal, sourcesJson]
+      "INSERT INTO units (name, location, head_user_id, round_robin_enabled, allow_lead_email, allow_lead_revenue, allow_whatsapp, whatsapp_unit_head_monitoring, allowed_sources) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      [name, location || null, head_user_id || null, rrVal, emailVal, revenueVal, waVal, waMonitorVal, sourcesJson]
     );
     return NextResponse.json({ success: true, id: result.insertId });
   } catch (error) {
@@ -107,7 +111,19 @@ export async function PUT(request) {
     await initDatabase();
     const db = getDbPool();
     const body = await request.json();
-    const { id, name, location, head_user_id, is_active, round_robin_enabled, allow_lead_email, allow_lead_revenue, allowed_sources } = body;
+    const {
+      id,
+      name,
+      location,
+      head_user_id,
+      is_active,
+      round_robin_enabled,
+      allow_lead_email,
+      allow_lead_revenue,
+      allow_whatsapp,
+      whatsapp_unit_head_monitoring,
+      allowed_sources,
+    } = body;
 
     if (!id) {
       return NextResponse.json({ success: false, error: "id is required" }, { status: 400 });
@@ -132,6 +148,14 @@ export async function PUT(request) {
     if (allow_lead_revenue !== undefined) {
       updates.push("allow_lead_revenue = ?");
       values.push(toRrBit(allow_lead_revenue));
+    }
+    if (allow_whatsapp !== undefined) {
+      updates.push("allow_whatsapp = ?");
+      values.push(toRrBit(allow_whatsapp));
+    }
+    if (whatsapp_unit_head_monitoring !== undefined) {
+      updates.push("whatsapp_unit_head_monitoring = ?");
+      values.push(toRrBit(whatsapp_unit_head_monitoring));
     }
     if (allowed_sources !== undefined) {
       updates.push("allowed_sources = ?");

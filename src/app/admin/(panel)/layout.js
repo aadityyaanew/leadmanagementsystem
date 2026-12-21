@@ -27,6 +27,8 @@ import {
   Mail,
   Globe,
   Trophy,
+  MessageCircle,
+  Settings2,
 } from "lucide-react";
 import { EmiCalculatorModal } from "@/components/common/EmiCalculatorModal";
 import { PayoutCalculatorModal } from "@/components/common/PayoutCalculatorModal";
@@ -40,6 +42,8 @@ const NAV_ITEMS = [
   { href: "/admin/sources",      label: "Sources",       icon: Share2 },
   { href: "/admin/statuses",     label: "Lead Statuses", icon: Tag },
   { href: "/admin/meta-webhook", label: "Meta Webhook",  icon: Webhook },
+  { href: "/admin/whatsapp",     label: "WhatsApp Inbox", icon: MessageCircle },
+  { href: "/admin/whatsapp-settings", label: "WhatsApp API", icon: Settings2 },
   { href: "/admin/referrals",    label: "Referrals",     icon: UserPlus },
   { href: "/admin/insights",     label: "Insights",      icon: TrendingUp },
   { href: "/admin/email-templates", label: "Email Templates", icon: Mail },

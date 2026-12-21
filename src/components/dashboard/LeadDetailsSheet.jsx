@@ -30,6 +30,7 @@ import { EmiCalculatorPanel } from "@/components/common/EmiCalculatorModal";
 import { ReferralsTab } from "./ReferralsTab";
 import { LeadEmailTab } from "./LeadEmailTab";
 import { LeadRevenueTab } from "./LeadRevenueTab";
+import { LeadWhatsAppChatTab } from "../whatsapp/LeadWhatsAppChatTab";
 import { TransferLeadModal } from "./TransferLeadModal";
 import { DesktopLeadDetailView } from "./DesktopLeadDetailView";
 
@@ -87,6 +88,11 @@ export function LeadDetailsSheet({
     userRoleKey === "ADMIN" ||
     session?.role === "Admin" ||
     Boolean(session?.allow_lead_revenue);
+  const canUseWhatsAppTab =
+    currentRoleKey === "ADMIN" ||
+    userRoleKey === "ADMIN" ||
+    session?.role === "Admin" ||
+    Boolean(session?.allow_whatsapp);
   const [lockedLeadIds, setLockedLeadIds] = useState({});
   const isRevenueLocked =
     Number(lead?.revenue_locked) === 1 || Boolean(lockedLeadIds[lead?.id]);
@@ -494,6 +500,20 @@ export function LeadDetailsSheet({
             </span>
           )}
         </button>
+
+        {canUseWhatsAppTab && (
+          <button
+            onClick={() => setActiveTab("whatsapp")}
+            className={cn(
+              "py-2.5 px-3 border-b-2 font-semibold transition-colors whitespace-nowrap shrink-0",
+              activeTab === "whatsapp"
+                ? "border-emerald-600 text-emerald-700"
+                : "border-transparent text-slate-500 hover:text-slate-900"
+            )}
+          >
+            WhatsApp Chat
+          </button>
+        )}
 
         <button
           onClick={() => setActiveTab("notes")}
@@ -1353,6 +1373,11 @@ export function LeadDetailsSheet({
               </div>
             )}
           </div>
+        )}
+
+        {/* WHATSAPP CHAT TAB */}
+        {canUseWhatsAppTab && activeTab === "whatsapp" && (
+          <LeadWhatsAppChatTab key={lead.id} lead={lead} />
         )}
 
         {/* EMI CALCULATOR TAB */}

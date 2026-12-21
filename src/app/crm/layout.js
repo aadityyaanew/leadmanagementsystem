@@ -20,6 +20,7 @@ import {
   Calculator,
   Wallet,
   Trophy,
+  MessageCircle,
 } from "lucide-react";
 import { ROLE_PERMISSIONS, getRoleLabel, getRoleBadgeClass } from "@/lib/auth";
 import { EmiCalculatorModal } from "@/components/common/EmiCalculatorModal";
@@ -92,6 +93,8 @@ export default function CRMLayout({ children }) {
   const permissions = role ? (ROLE_PERMISSIONS[role] || {}) : {};
   const canAccessPayout =
     role === "Admin" || (role === "UnitHead" && Boolean(session?.can_access_payout));
+  const canAccessWhatsApp =
+    role === "Admin" || Boolean(session?.allow_whatsapp);
 
   // Navigation items with permission checks
   const navItems = [
@@ -125,6 +128,12 @@ export default function CRMLayout({ children }) {
       label: "Achievements",
       icon: Trophy,
       show: true,
+    },
+    {
+      href: "/crm/whatsapp",
+      label: "WhatsApp Inbox",
+      icon: MessageCircle,
+      show: canAccessWhatsApp,
     },
     {
       href: "/crm/reports",

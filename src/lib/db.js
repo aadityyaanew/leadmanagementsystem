@@ -309,6 +309,8 @@ export async function initDatabase() {
         "ALTER TABLE leads ADD COLUMN revenue_locked TINYINT(1) DEFAULT 0",
         "ALTER TABLE units ADD COLUMN allow_lead_email TINYINT(1) DEFAULT 0",
         "ALTER TABLE units ADD COLUMN allow_lead_revenue TINYINT(1) DEFAULT 0",
+        "ALTER TABLE units ADD COLUMN allow_whatsapp TINYINT(1) DEFAULT 0",
+        "ALTER TABLE units ADD COLUMN whatsapp_unit_head_monitoring TINYINT(1) DEFAULT 0",
       ]) {
         try {
           await db.query(colSql);
@@ -374,6 +376,157 @@ export async function initDatabase() {
           updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
           UNIQUE KEY uniq_counsellor_month (counsellor_id, period_month),
           INDEX idx_target_month (period_month)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+      `);
+
+      // ─── Official Meta WhatsApp Business Cloud API Tables ──────────────────
+      await db.query(`
+        CREATE TABLE IF NOT EXISTS whatsapp_accounts (
+          id INT AUTO_INCREMENT PRIMARY KEY,
+          name VARCHAR(255) NOT NULL DEFAULT 'Compare Degree Official',
+          waba_id VARCHAR(128) DEFAULT NULL,
+          phone_number_id VARCHAR(128) DEFAULT NULL,
+          display_phone_number VARCHAR(64) DEFAULT NULL,
+          access_token TEXT DEFAULT NULL,
+          verify_token VARCHAR(255) DEFAULT NULL,
+          app_secret VARCHAR(255) DEFAULT NULL,
+          auto_create_lead TINYINT(1) DEFAULT 1,
+          is_active TINYINT(1) DEFAULT 1,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+      `);
+
+      await db.query(`
+        CREATE TABLE IF NOT EXISTS whatsapp_contacts (
+          id INT AUTO_INCREMENT PRIMARY KEY,
+          phone_normalized VARCHAR(32) NOT NULL UNIQUE,
+          display_phone VARCHAR(32) DEFAULT NULL,
+          profile_name VARCHAR(255) DEFAULT NULL,
+          opted_in TINYINT(1) DEFAULT 1,
+          opted_out_at DATETIME DEFAULT NULL,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+          INDEX idx_wa_contact_phone (phone_normalized)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+      `);
+
+      await db.query(`
+        CREATE TABLE IF NOT EXISTS whatsapp_conversations (
+          id INT AUTO_INCREMENT PRIMARY KEY,
+          account_id INT DEFAULT NULL,
+          contact_id INT NOT NULL,
+          phone_normalized VARCHAR(32) NOT NULL,
+          lead_id VARCHAR(64) DEFAULT NULL,
+          student_name VARCHAR(255) DEFAULT NULL,
+          assigned_counsellor_id INT DEFAULT NULL,
+          assigned_counsellor_name VARCHAR(255) DEFAULT NULL,
+          unit_id INT DEFAULT NULL,
+          unit_name VARCHAR(255) DEFAULT NULL,
+          status VARCHAR(32) NOT NULL DEFAULT 'open',
+          unread_count INT NOT NULL DEFAULT 0,
+          last_message_preview TEXT DEFAULT NULL,
+          last_message_direction VARCHAR(16) DEFAULT NULL,
+          last_message_at DATETIME DEFAULT NULL,
+          last_inbound_at DATETIME DEFAULT NULL,
+          first_response_at DATETIME DEFAULT NULL,
+          window_expires_at DATETIME DEFAULT NULL,
+          next_followup_at DATETIME DEFAULT NULL,
+          tags TEXT DEFAULT NULL,
+          ambiguous_match TINYINT(1) DEFAULT 0,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+          INDEX idx_wa_conv_lead (lead_id),
+          INDEX idx_wa_conv_phone (phone_normalized),
+          INDEX idx_wa_conv_counsellor (assigned_counsellor_id),
+          INDEX idx_wa_conv_unit (unit_id),
+          INDEX idx_wa_conv_status (status),
+          INDEX idx_wa_conv_last_msg (last_message_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+      `);
+
+      await db.query(`
+        CREATE TABLE IF NOT EXISTS whatsapp_messages (
+          id BIGINT AUTO_INCREMENT PRIMARY KEY,
+          meta_message_id VARCHAR(191) DEFAULT NULL UNIQUE,
+          conversation_id INT NOT NULL,
+          lead_id VARCHAR(64) DEFAULT NULL,
+          direction VARCHAR(16) NOT NULL,
+          message_type VARCHAR(32) NOT NULL DEFAULT 'text',
+          body TEXT DEFAULT NULL,
+          media_url TEXT DEFAULT NULL,
+          media_id VARCHAR(128) DEFAULT NULL,
+          media_mime VARCHAR(128) DEFAULT NULL,
+          media_filename VARCHAR(255) DEFAULT NULL,
+          template_name VARCHAR(255) DEFAULT NULL,
+          template_language VARCHAR(32) DEFAULT NULL,
+          sender_user_id INT DEFAULT NULL,
+          sender_name VARCHAR(255) DEFAULT NULL,
+          sender_role VARCHAR(32) DEFAULT NULL,
+          status VARCHAR(32) NOT NULL DEFAULT 'sent',
+          error_code VARCHAR(64) DEFAULT NULL,
+          error_message TEXT DEFAULT NULL,
+          raw_payload LONGTEXT DEFAULT NULL,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+          INDEX idx_wa_msg_conv (conversation_id, created_at),
+          INDEX idx_wa_msg_lead (lead_id, created_at),
+          INDEX idx_wa_msg_status (status)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+      `);
+
+      await db.query(`
+        CREATE TABLE IF NOT EXISTS whatsapp_templates (
+          id INT AUTO_INCREMENT PRIMARY KEY,
+          meta_template_id VARCHAR(128) DEFAULT NULL,
+          name VARCHAR(255) NOT NULL,
+          language VARCHAR(32) NOT NULL DEFAULT 'en',
+          category VARCHAR(64) DEFAULT 'UTILITY',
+          status VARCHAR(32) DEFAULT 'APPROVED',
+          components_json LONGTEXT DEFAULT NULL,
+          body_text TEXT DEFAULT NULL,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+          UNIQUE KEY uniq_wa_tpl (name, language)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+      `);
+
+      await db.query(`
+        CREATE TABLE IF NOT EXISTS whatsapp_internal_notes (
+          id INT AUTO_INCREMENT PRIMARY KEY,
+          conversation_id INT NOT NULL,
+          lead_id VARCHAR(64) DEFAULT NULL,
+          author_id INT DEFAULT NULL,
+          author_name VARCHAR(255) DEFAULT NULL,
+          author_role VARCHAR(32) DEFAULT NULL,
+          note TEXT NOT NULL,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          INDEX idx_wa_note_conv (conversation_id, created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+      `);
+
+      await db.query(`
+        CREATE TABLE IF NOT EXISTS whatsapp_audit_logs (
+          id BIGINT AUTO_INCREMENT PRIMARY KEY,
+          conversation_id INT DEFAULT NULL,
+          lead_id VARCHAR(64) DEFAULT NULL,
+          actor_id INT DEFAULT NULL,
+          actor_name VARCHAR(255) DEFAULT NULL,
+          actor_role VARCHAR(32) DEFAULT NULL,
+          action VARCHAR(64) NOT NULL,
+          details TEXT DEFAULT NULL,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          INDEX idx_wa_audit_conv (conversation_id, created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+      `);
+
+      await db.query(`
+        CREATE TABLE IF NOT EXISTS whatsapp_webhook_events (
+          id BIGINT AUTO_INCREMENT PRIMARY KEY,
+          event_key VARCHAR(191) NOT NULL UNIQUE,
+          event_type VARCHAR(64) DEFAULT NULL,
+          payload_json LONGTEXT DEFAULT NULL,
+          processed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
       `);
 

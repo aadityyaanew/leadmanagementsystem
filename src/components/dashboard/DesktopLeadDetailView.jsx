@@ -35,6 +35,7 @@ import { EmiCalculatorPanel } from "@/components/common/EmiCalculatorModal";
 import { ReferralsTab } from "./ReferralsTab";
 import { LeadEmailTab } from "./LeadEmailTab";
 import { LeadRevenueTab } from "./LeadRevenueTab";
+import { LeadWhatsAppChatTab } from "../whatsapp/LeadWhatsAppChatTab";
 import { TransferLeadModal } from "./TransferLeadModal";
 import {
   LEAD_STATUSES,
@@ -129,6 +130,11 @@ export function DesktopLeadDetailView({
     userRoleKey === "ADMIN" ||
     session?.role === "Admin" ||
     Boolean(session?.allow_lead_revenue);
+  const canUseWhatsAppTab =
+    currentRoleKey === "ADMIN" ||
+    userRoleKey === "ADMIN" ||
+    session?.role === "Admin" ||
+    Boolean(session?.allow_whatsapp);
   const [lockedLeadIds, setLockedLeadIds] = useState({});
   const [transferModalOpen, setTransferModalOpen] = useState(false);
   const isRevenueLocked =
@@ -836,6 +842,7 @@ export function DesktopLeadDetailView({
             <div className="flex items-center gap-6 overflow-x-auto">
               {[
                 { id: "activity", label: "Activity History" },
+                ...(canUseWhatsAppTab ? [{ id: "whatsapp", label: "WhatsApp Chat" }] : []),
                 { id: "details", label: "Lead Details" },
                 { id: "tasks", label: "Tasks", count: followUps.length },
                 { id: "notes", label: "Notes", count: notes.length },
@@ -1167,6 +1174,10 @@ export function DesktopLeadDetailView({
                   </div>
                 )}
               </div>
+            )}
+
+            {canUseWhatsAppTab && activeTab === "whatsapp" && (
+              <LeadWhatsAppChatTab key={lead.id} lead={lead} />
             )}
 
             {activeTab === "emi" && (
