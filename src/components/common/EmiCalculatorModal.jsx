@@ -17,6 +17,7 @@ function formatINR(value) {
 
 export function useEmiCalculator() {
   const [fees, setFees] = useState("100000");
+  const [discountPct, setDiscountPct] = useState("0");
   const [months, setMonths] = useState("12");
   const [interestRate, setInterestRate] = useState("0");
   const [interestType, setInterestType] = useState("flat"); // "flat" | "reducing"
@@ -26,7 +27,10 @@ export function useEmiCalculator() {
   const [copied, setCopied] = useState(false);
 
   const result = useMemo(() => {
-    const P = Math.max(0, Number(fees) || 0);
+    const rawFees = Math.max(0, Number(fees) || 0);
+    const discPct = Math.min(100, Math.max(0, Number(discountPct) || 0));
+    const discountAmount = rawFees * (discPct / 100);
+    const P = Math.max(0, rawFees - discountAmount);
     const n = Math.max(1, Math.floor(Number(months) || 1));
     const rate = Math.max(0, Number(interestRate) || 0);
     const procInput = Math.max(0, Number(processingFeeValue) || 0);
@@ -65,6 +69,9 @@ export function useEmiCalculator() {
       processingFeeMode === "upfront" ? finalMonthlyEmi + processingFee : finalMonthlyEmi;
 
     return {
+      originalFees: rawFees,
+      discountPct: discPct,
+      discountAmount,
       principal: P,
       months: n,
       rate,
@@ -76,10 +83,11 @@ export function useEmiCalculator() {
       grandTotal,
       firstPayment,
     };
-  }, [fees, months, interestRate, interestType, processingFeeType, processingFeeValue, processingFeeMode]);
+  }, [fees, discountPct, months, interestRate, interestType, processingFeeType, processingFeeValue, processingFeeMode]);
 
   const handleReset = () => {
     setFees("100000");
+    setDiscountPct("0");
     setMonths("12");
     setInterestRate("0");
     setInterestType("flat");
@@ -91,13 +99,19 @@ export function useEmiCalculator() {
   const handleCopyQuote = async () => {
     const lines = [
       `EMI Breakdown (CompareDegree)`,
-      `Course Fees: ${formatINR(result.principal)}`,
+      `Course Fees: ${formatINR(result.originalFees)}`,
+    ];
+    if (result.discountAmount > 0) {
+      lines.push(`Discount (${result.discountPct}%): -${formatINR(result.discountAmount)}`);
+      lines.push(`Net Fees (After Discount): ${formatINR(result.principal)}`);
+    }
+    lines.push(
       `Tenure: ${result.months} months`,
       result.rate > 0
         ? `Interest (${result.rate}% p.a. ${interestType === "reducing" ? "Reducing" : "Flat"}): ${formatINR(result.totalInterest)}`
         : `Interest: No-Cost EMI (₹0)`,
-      `Monthly EMI: ${formatINR(result.monthlyEmi)} / month`,
-    ];
+      `Monthly EMI: ${formatINR(result.monthlyEmi)} / month`
+    );
     if (result.processingFee > 0) {
       if (processingFeeMode === "monthly") {
         lines.push(
@@ -120,6 +134,8 @@ export function useEmiCalculator() {
   return {
     fees,
     setFees,
+    discountPct,
+    setDiscountPct,
     months,
     setMonths,
     interestRate,
@@ -143,6 +159,8 @@ export function EmiCalculatorPanel({ className = "" }) {
   const {
     fees,
     setFees,
+    discountPct,
+    setDiscountPct,
     months,
     setMonths,
     interestRate,
@@ -165,20 +183,39 @@ export function EmiCalculatorPanel({ className = "" }) {
     <div className={`grid grid-cols-1 md:grid-cols-2 gap-5 ${className}`}>
       {/* Inputs Column */}
       <div className="space-y-3.5">
-        <div className="space-y-1">
-          <label className="text-xs font-semibold text-slate-700 block">
-            Total Course Fees (₹)
-          </label>
-          <input
-            type="number"
-            inputMode="decimal"
-            min="0"
-            step="100"
-            value={fees}
-            onChange={(e) => setFees(e.target.value)}
-            placeholder="e.g. 120000"
-            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#8B1E1E]/25 focus:border-[#8B1E1E]"
-          />
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-1">
+            <label className="text-xs font-semibold text-slate-700 block">
+              Total Course Fees (₹)
+            </label>
+            <input
+              type="number"
+              inputMode="decimal"
+              min="0"
+              step="100"
+              value={fees}
+              onChange={(e) => setFees(e.target.value)}
+              placeholder="e.g. 120000"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#8B1E1E]/25 focus:border-[#8B1E1E]"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-xs font-semibold text-slate-700 block">
+              Discount (%)
+            </label>
+            <input
+              type="number"
+              inputMode="decimal"
+              min="0"
+              max="100"
+              step="0.5"
+              value={discountPct}
+              onChange={(e) => setDiscountPct(e.target.value)}
+              placeholder="0"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#8B1E1E]/25 focus:border-[#8B1E1E]"
+            />
+          </div>
         </div>
 
         <div className="space-y-1">
@@ -348,8 +385,22 @@ export function EmiCalculatorPanel({ className = "" }) {
           </div>
 
           <div className="rounded-2xl border border-slate-200 divide-y divide-slate-100 text-xs overflow-hidden">
+            {result.discountAmount > 0 && (
+              <>
+                <div className="flex items-center justify-between px-4 py-2.5 bg-white">
+                  <span className="text-slate-500 font-medium">Course Fees</span>
+                  <span className="font-semibold text-slate-900">{formatINR(result.originalFees)}</span>
+                </div>
+                <div className="flex items-center justify-between px-4 py-2.5 bg-emerald-50/50">
+                  <span className="text-emerald-700 font-medium">Discount ({result.discountPct}%)</span>
+                  <span className="font-semibold text-emerald-700">−{formatINR(result.discountAmount)}</span>
+                </div>
+              </>
+            )}
             <div className="flex items-center justify-between px-4 py-2.5 bg-white">
-              <span className="text-slate-500 font-medium">Course Fees (Principal)</span>
+              <span className="text-slate-500 font-medium">
+                {result.discountAmount > 0 ? "After Discount (Principal)" : "Course Fees (Principal)"}
+              </span>
               <span className="font-semibold text-slate-900">{formatINR(result.principal)}</span>
             </div>
             <div className="flex items-center justify-between px-4 py-2.5 bg-white">
@@ -413,6 +464,7 @@ export function EmiCalculatorModal({ open, onClose }) {
   const [mounted, setMounted] = useState(false);
   const [activeTab, setActiveTab] = useState("inputs"); // "inputs" | "summary" (mobile only)
   const [fees, setFees] = useState("100000");
+  const [discountPct, setDiscountPct] = useState("0");
   const [months, setMonths] = useState("12");
   const [interestRate, setInterestRate] = useState("0");
   const [interestType, setInterestType] = useState("flat"); // "flat" | "reducing"
@@ -441,7 +493,10 @@ export function EmiCalculatorModal({ open, onClose }) {
   }, [open, onClose]);
 
   const result = useMemo(() => {
-    const P = Math.max(0, Number(fees) || 0);
+    const rawFees = Math.max(0, Number(fees) || 0);
+    const discPct = Math.min(100, Math.max(0, Number(discountPct) || 0));
+    const discountAmount = rawFees * (discPct / 100);
+    const P = Math.max(0, rawFees - discountAmount);
     const n = Math.max(1, Math.floor(Number(months) || 1));
     const rate = Math.max(0, Number(interestRate) || 0);
     const procInput = Math.max(0, Number(processingFeeValue) || 0);
@@ -480,6 +535,9 @@ export function EmiCalculatorModal({ open, onClose }) {
       processingFeeMode === "upfront" ? finalMonthlyEmi + processingFee : finalMonthlyEmi;
 
     return {
+      originalFees: rawFees,
+      discountPct: discPct,
+      discountAmount,
       principal: P,
       months: n,
       rate,
@@ -491,10 +549,11 @@ export function EmiCalculatorModal({ open, onClose }) {
       grandTotal,
       firstPayment,
     };
-  }, [fees, months, interestRate, interestType, processingFeeType, processingFeeValue, processingFeeMode]);
+  }, [fees, discountPct, months, interestRate, interestType, processingFeeType, processingFeeValue, processingFeeMode]);
 
   const handleReset = () => {
     setFees("100000");
+    setDiscountPct("0");
     setMonths("12");
     setInterestRate("0");
     setInterestType("flat");
@@ -506,13 +565,19 @@ export function EmiCalculatorModal({ open, onClose }) {
   const handleCopyQuote = async () => {
     const lines = [
       `EMI Breakdown (CompareDegree)`,
-      `Course Fees: ${formatINR(result.principal)}`,
+      `Course Fees: ${formatINR(result.originalFees)}`,
+    ];
+    if (result.discountAmount > 0) {
+      lines.push(`Discount (${result.discountPct}%): -${formatINR(result.discountAmount)}`);
+      lines.push(`Net Fees (After Discount): ${formatINR(result.principal)}`);
+    }
+    lines.push(
       `Tenure: ${result.months} months`,
       result.rate > 0
         ? `Interest (${result.rate}% p.a. ${interestType === "reducing" ? "Reducing" : "Flat"}): ${formatINR(result.totalInterest)}`
         : `Interest: No-Cost EMI (₹0)`,
-      `Monthly EMI: ${formatINR(result.monthlyEmi)} / month`,
-    ];
+      `Monthly EMI: ${formatINR(result.monthlyEmi)} / month`
+    );
     if (result.processingFee > 0) {
       if (processingFeeMode === "monthly") {
         lines.push(
@@ -620,21 +685,40 @@ export function EmiCalculatorModal({ open, onClose }) {
         <div className="p-4 sm:p-5 md:p-6 overflow-y-auto grid grid-cols-1 md:grid-cols-2 gap-5 flex-1">
           {/* Inputs Column */}
           <div className={`${activeTab === "inputs" ? "block" : "hidden"} md:block space-y-3.5`}>
-            {/* Course Fees */}
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-700 block">
-                Total Course Fees (₹)
-              </label>
-              <input
-                type="number"
-                inputMode="decimal"
-                min="0"
-                step="100"
-                value={fees}
-                onChange={(e) => setFees(e.target.value)}
-                placeholder="e.g. 120000"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#8B1E1E]/25 focus:border-[#8B1E1E]"
-              />
+            {/* Course Fees & Discount */}
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-700 block">
+                  Total Course Fees (₹)
+                </label>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min="0"
+                  step="100"
+                  value={fees}
+                  onChange={(e) => setFees(e.target.value)}
+                  placeholder="e.g. 120000"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#8B1E1E]/25 focus:border-[#8B1E1E]"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-700 block">
+                  Discount (%)
+                </label>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min="0"
+                  max="100"
+                  step="0.5"
+                  value={discountPct}
+                  onChange={(e) => setDiscountPct(e.target.value)}
+                  placeholder="0"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#8B1E1E]/25 focus:border-[#8B1E1E]"
+                />
+              </div>
             </div>
 
             {/* EMI Months */}
@@ -809,8 +893,22 @@ export function EmiCalculatorModal({ open, onClose }) {
 
               {/* Breakdown Rows */}
               <div className="rounded-2xl border border-slate-200 divide-y divide-slate-100 text-xs overflow-hidden">
+                {result.discountAmount > 0 && (
+                  <>
+                    <div className="flex items-center justify-between px-4 py-2.5 bg-white">
+                      <span className="text-slate-500 font-medium">Course Fees</span>
+                      <span className="font-semibold text-slate-900">{formatINR(result.originalFees)}</span>
+                    </div>
+                    <div className="flex items-center justify-between px-4 py-2.5 bg-emerald-50/50">
+                      <span className="text-emerald-700 font-medium">Discount ({result.discountPct}%)</span>
+                      <span className="font-semibold text-emerald-700">−{formatINR(result.discountAmount)}</span>
+                    </div>
+                  </>
+                )}
                 <div className="flex items-center justify-between px-4 py-2.5 bg-white">
-                  <span className="text-slate-500 font-medium">Course Fees (Principal)</span>
+                  <span className="text-slate-500 font-medium">
+                    {result.discountAmount > 0 ? "After Discount (Principal)" : "Course Fees (Principal)"}
+                  </span>
                   <span className="font-semibold text-slate-900">{formatINR(result.principal)}</span>
                 </div>
                 <div className="flex items-center justify-between px-4 py-2.5 bg-white">

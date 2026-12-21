@@ -5,16 +5,6 @@ import { createPortal } from "react-dom";
 import { Wallet, X, Copy, Check, RotateCcw } from "lucide-react";
 
 const QUICK_TDS = [0, 2, 5, 10];
-const SUBVENTION_PRESETS = [
-  { months: 0, label: "No EMI", rate: 0 },
-  { months: 3, label: "3m", rate: 3 },
-  { months: 6, label: "6m", rate: 5 },
-  { months: 9, label: "9m", rate: 7 },
-  { months: 12, label: "12m", rate: 9 },
-  { months: 18, label: "18m", rate: 12 },
-  { months: 24, label: "24m", rate: 15 },
-  { months: 36, label: "36m", rate: 18 },
-];
 
 function formatINR(value) {
   const num = Number(value) || 0;
@@ -30,9 +20,9 @@ export function PayoutCalculatorModal({ open, onClose }) {
   const [activeTab, setActiveTab] = useState("inputs"); // "inputs" | "summary" (mobile)
 
   const [courseFees, setCourseFees] = useState("100000");
+  const [discountPct, setDiscountPct] = useState("0");
   const [commissionPct, setCommissionPct] = useState("15");
 
-  const [emiTenure, setEmiTenure] = useState(0); // 0 = Full Payment (No EMI)
   const [subventionType, setSubventionType] = useState("percent"); // "flat" | "percent"
   const [subventionValue, setSubventionValue] = useState("0");
 
@@ -63,14 +53,17 @@ export function PayoutCalculatorModal({ open, onClose }) {
 
   const result = useMemo(() => {
     const fees = Math.max(0, Number(courseFees) || 0);
+    const discPct = Math.min(100, Math.max(0, Number(discountPct) || 0));
     const commPct = Math.max(0, Number(commissionPct) || 0);
     const subVal = Math.max(0, Number(subventionValue) || 0);
     const gRate = gstMode === "none" ? 0 : Math.max(0, Number(gstRate) || 0);
     const tRate = Math.max(0, Number(tdsRate) || 0);
 
+    const discountAmount = fees * (discPct / 100);
+    const afterDiscount = Math.max(0, fees - discountAmount);
     const subventionCost =
-      subventionType === "percent" ? fees * (subVal / 100) : subVal;
-    const eligibleAmount = Math.max(0, fees - subventionCost);
+      subventionType === "percent" ? afterDiscount * (subVal / 100) : subVal;
+    const eligibleAmount = Math.max(0, afterDiscount - subventionCost);
     const grossCommission = eligibleAmount * (commPct / 100);
 
     let taxableBase = grossCommission;
@@ -93,6 +86,9 @@ export function PayoutCalculatorModal({ open, onClose }) {
 
     return {
       fees,
+      discPct,
+      discountAmount,
+      afterDiscount,
       commPct,
       subventionCost,
       eligibleAmount,
@@ -105,22 +101,12 @@ export function PayoutCalculatorModal({ open, onClose }) {
       tdsAmount,
       netPayout,
     };
-  }, [courseFees, commissionPct, subventionType, subventionValue, gstMode, gstRate, tdsRate]);
-
-  const handleSelectTenure = (preset) => {
-    setEmiTenure(preset.months);
-    if (preset.months === 0) {
-      setSubventionValue("0");
-    } else {
-      setSubventionType("percent");
-      setSubventionValue(String(preset.rate));
-    }
-  };
+  }, [courseFees, discountPct, commissionPct, subventionType, subventionValue, gstMode, gstRate, tdsRate]);
 
   const handleReset = () => {
     setCourseFees("100000");
+    setDiscountPct("0");
     setCommissionPct("15");
-    setEmiTenure(0);
     setSubventionType("percent");
     setSubventionValue("0");
     setGstMode("none");
@@ -133,18 +119,21 @@ export function PayoutCalculatorModal({ open, onClose }) {
       gstMode === "none"
         ? "No GST (0%)"
         : `${gstMode === "inclusive" ? "Inclusive" : "Exclusive"} ${result.gRate}%`;
-    const tenureLabel = emiTenure > 0 ? `${emiTenure}m EMI` : "No EMI";
     const lines = [
       `Admin Payout Summary (CompareDegree)`,
       `Course Fees: ${formatINR(result.fees)}`,
-      `Payment Plan: ${tenureLabel}`,
     ];
+    if (result.discountAmount > 0) {
+      lines.push(`Discount (${result.discPct}%): -${formatINR(result.discountAmount)}`);
+      if (result.subventionCost > 0) {
+        lines.push(`After Discount: ${formatINR(result.afterDiscount)}`);
+      }
+    }
     if (result.subventionCost > 0) {
-      const subMeta =
-        subventionType === "percent"
-          ? `${tenureLabel} · ${subventionValue}%`
-          : `${tenureLabel} · Flat`;
+      const subMeta = subventionType === "percent" ? `${subventionValue}%` : "Flat";
       lines.push(`Subvention Deduction (${subMeta}): -${formatINR(result.subventionCost)}`);
+    }
+    if (result.discountAmount > 0 || result.subventionCost > 0) {
       lines.push(`Eligible Amount: ${formatINR(result.eligibleAmount)}`);
     }
     lines.push(`Commission (${result.commPct}%): ${formatINR(result.grossCommission)}`);
@@ -254,8 +243,8 @@ export function PayoutCalculatorModal({ open, onClose }) {
         <div className="p-4 sm:p-5 md:p-6 overflow-y-auto grid grid-cols-1 md:grid-cols-2 gap-5 flex-1">
           {/* Left: Inputs */}
           <div className={`${activeTab === "inputs" ? "block" : "hidden"} md:block space-y-3.5`}>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+              <div className="space-y-1 col-span-2 sm:col-span-1">
                 <label className="text-xs font-semibold text-slate-700 block">
                   Course Fees (₹)
                 </label>
@@ -266,6 +255,23 @@ export function PayoutCalculatorModal({ open, onClose }) {
                   step="100"
                   value={courseFees}
                   onChange={(e) => setCourseFees(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#8B1E1E]/25 focus:border-[#8B1E1E]"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-700 block">
+                  Discount (%)
+                </label>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min="0"
+                  max="100"
+                  step="0.5"
+                  value={discountPct}
+                  onChange={(e) => setDiscountPct(e.target.value)}
+                  placeholder="0"
                   className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#8B1E1E]/25 focus:border-[#8B1E1E]"
                 />
               </div>
@@ -287,11 +293,11 @@ export function PayoutCalculatorModal({ open, onClose }) {
               </div>
             </div>
 
-            {/* Subvention Cost Deduction (varies by EMI tenure) */}
+            {/* Subvention Cost Deduction */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
                 <label className="text-xs font-semibold text-slate-700">
-                  Subvention Cost (by EMI Tenure)
+                  Subvention Cost
                 </label>
                 <div className="inline-flex rounded-lg border border-slate-200 overflow-hidden text-[10px] font-semibold">
                   <button
@@ -319,24 +325,6 @@ export function PayoutCalculatorModal({ open, onClose }) {
                 </div>
               </div>
 
-              <div className="flex flex-wrap gap-1.5">
-                {SUBVENTION_PRESETS.map((preset) => (
-                  <button
-                    key={preset.months}
-                    type="button"
-                    onClick={() => handleSelectTenure(preset)}
-                    className={`px-2 py-1 rounded-lg text-[10px] font-semibold border transition-colors ${
-                      emiTenure === preset.months
-                        ? "bg-[#8B1E1E] text-white border-[#8B1E1E]"
-                        : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
-                    }`}
-                    title={preset.months > 0 ? `Preset: ${preset.rate}% (editable)` : "Full payment (0% subvention)"}
-                  >
-                    {preset.label}
-                  </button>
-                ))}
-              </div>
-
               <input
                 type="number"
                 inputMode="decimal"
@@ -347,11 +335,6 @@ export function PayoutCalculatorModal({ open, onClose }) {
                 placeholder="0"
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#8B1E1E]/25 focus:border-[#8B1E1E]"
               />
-              {emiTenure > 0 && (
-                <p className="text-[10px] text-slate-400">
-                  Preset auto-filled for <strong>{emiTenure}m EMI</strong> — edit above to match your lender&apos;s exact rate.
-                </p>
-              )}
             </div>
 
             {/* GST Mode & Rate (Optional) */}
@@ -476,18 +459,34 @@ export function PayoutCalculatorModal({ open, onClose }) {
 
               {/* Detailed Breakdown */}
               <div className="rounded-2xl border border-slate-200 divide-y divide-slate-100 text-xs overflow-hidden">
-                {result.subventionCost > 0 && (
+                {(result.discountAmount > 0 || result.subventionCost > 0) && (
                   <>
                     <div className="flex items-center justify-between px-4 py-2 bg-white">
                       <span className="text-slate-500 font-medium">Course Fees</span>
                       <span className="font-semibold text-slate-900">{formatINR(result.fees)}</span>
                     </div>
-                    <div className="flex items-center justify-between px-4 py-2 bg-rose-50/40">
-                      <span className="text-rose-700 font-medium">
-                        Subvention{emiTenure > 0 ? ` (${emiTenure}m EMI)` : ""}{subventionType === "percent" ? ` · ${subventionValue}%` : " · Flat"}
-                      </span>
-                      <span className="font-semibold text-rose-700">−{formatINR(result.subventionCost)}</span>
-                    </div>
+                    {result.discountAmount > 0 && (
+                      <div className="flex items-center justify-between px-4 py-2 bg-emerald-50/50">
+                        <span className="text-emerald-700 font-medium">
+                          Discount ({result.discPct}%)
+                        </span>
+                        <span className="font-semibold text-emerald-700">−{formatINR(result.discountAmount)}</span>
+                      </div>
+                    )}
+                    {result.discountAmount > 0 && result.subventionCost > 0 && (
+                      <div className="flex items-center justify-between px-4 py-2 bg-white">
+                        <span className="text-slate-500 font-medium">After Discount</span>
+                        <span className="font-semibold text-slate-900">{formatINR(result.afterDiscount)}</span>
+                      </div>
+                    )}
+                    {result.subventionCost > 0 && (
+                      <div className="flex items-center justify-between px-4 py-2 bg-rose-50/40">
+                        <span className="text-rose-700 font-medium">
+                          Subvention{subventionType === "percent" ? ` (${subventionValue}%)` : " (Flat)"}
+                        </span>
+                        <span className="font-semibold text-rose-700">−{formatINR(result.subventionCost)}</span>
+                      </div>
+                    )}
                     <div className="flex items-center justify-between px-4 py-2 bg-white">
                       <span className="text-slate-500 font-medium">Eligible Amount</span>
                       <span className="font-semibold text-slate-900">{formatINR(result.eligibleAmount)}</span>
