@@ -300,16 +300,19 @@ export async function initDatabase() {
 
       await reconcileRecordsWithAdmin(db);
 
-      // Ensure referral columns exist on pre-existing leads tables
+      // Ensure referral and visitor tracking columns exist on pre-existing leads tables
       for (const colSql of [
         "ALTER TABLE leads ADD COLUMN referred_by_lead_id VARCHAR(64) DEFAULT NULL",
         "ALTER TABLE leads ADD COLUMN referred_by_name VARCHAR(255) DEFAULT NULL",
+        "ALTER TABLE leads ADD COLUMN visitor_id VARCHAR(64) DEFAULT NULL",
+        "ALTER TABLE leads ADD INDEX idx_leads_visitor_id (visitor_id)",
       ]) {
         try {
           await db.query(colSql);
         } catch (colErr) {
-          if (!String(colErr?.message || "").toLowerCase().includes("duplicate column")) {
-            console.warn("Notice: referral column migration warning:", colErr.message);
+          const msg = String(colErr?.message || "").toLowerCase();
+          if (!msg.includes("duplicate column") && !msg.includes("duplicate key")) {
+            console.warn("Notice: leads column migration warning:", colErr.message);
           }
         }
       }

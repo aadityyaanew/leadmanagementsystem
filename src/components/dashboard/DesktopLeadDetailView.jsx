@@ -140,6 +140,14 @@ export function DesktopLeadDetailView({
       if (activityFilter === "assignments") return title.includes("assign") || title.includes("counsellor");
       if (activityFilter === "status") return title.includes("status");
       if (activityFilter === "notes") return title.includes("note");
+      if (activityFilter === "website") {
+        return (
+          ev.source === "Website Tracker" ||
+          title.includes("website activity") ||
+          title.includes("visited") ||
+          title.includes("blog")
+        );
+      }
       return true;
     });
 
@@ -780,6 +788,7 @@ export function DesktopLeadDetailView({
                     <option value="assignments">Assignments</option>
                     <option value="status">Status Changes</option>
                     <option value="notes">Notes</option>
+                    <option value="website">Website Activity</option>
                   </select>
 
                   <select

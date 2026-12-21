@@ -68,6 +68,11 @@ function extractDomain(rawUrl) {
   }
 }
 
+function normalizePhone10(phone = "") {
+  const digits = String(phone || "").replace(/\D/g, "");
+  return digits.length >= 10 ? digits.slice(-10) : "";
+}
+
 function detectDevice(ua = "") {
   if (/ipad|tablet|playbook|silk/i.test(ua)) return "Tablet";
   if (/mobi|iphone|ipod|android.*mobile|windows phone/i.test(ua)) return "Mobile";
@@ -93,6 +98,24 @@ function detectOs(ua = "") {
   return "Other";
 }
 
+function describePageVisit(pagePath = "/") {
+  const p = String(pagePath || "/").toLowerCase();
+  if (p.startsWith("/blog/")) return "Website Activity: Opened Blog Article";
+  if (p === "/blog" || p === "/blog/") return "Website Activity: Visited Blog";
+  if (p.startsWith("/colleges/")) return "Website Activity: Viewed College Page";
+  if (p === "/colleges" || p === "/colleges/") return "Website Activity: Browsed Colleges";
+  if (p.startsWith("/courses/")) return "Website Activity: Viewed Course Page";
+  if (p === "/courses" || p === "/courses/") return "Website Activity: Browsed Courses";
+  if (p.startsWith("/compare")) return "Website Activity: Used College Compare";
+  if (p.startsWith("/career-studio")) return "Website Activity: Visited Career Studio";
+  if (p.startsWith("/scholarships")) return "Website Activity: Visited Scholarships";
+  if (p.startsWith("/course-finder")) return "Website Activity: Used Course Finder";
+  if (p.startsWith("/contact")) return "Website Activity: Visited Contact Page";
+  if (p.startsWith("/about")) return "Website Activity: Visited About Page";
+  if (p === "/" || p === "") return "Website Activity: Visited Homepage";
+  return "Website Activity: Visited Website Page";
+}
+
 function classifySource({
   utmSource,
   utmMedium,
@@ -108,7 +131,6 @@ function classifySource({
     siteHost &&
     (referrerDomain === siteHost || referrerDomain.endsWith(`.${siteHost}`));
 
-  // Paid click IDs
   if (clickIdType === "gclid") {
     return {
       channel: "Paid Search",
@@ -132,7 +154,6 @@ function classifySource({
     };
   }
 
-  // Explicit UTM parameters
   if (srcLower || medLower) {
     if (medLower.includes("email") || medLower.includes("newsletter")) {
       return {
@@ -196,7 +217,6 @@ function classifySource({
     };
   }
 
-  // External Referrer classification
   if (referrerDomain && !isSameSite) {
     const matchedSearch = SEARCH_ENGINES.find((d) => referrerDomain.includes(d));
     if (matchedSearch) {
@@ -246,8 +266,130 @@ function classifySource({
 }
 
 /**
+ * Finds an existing punched lead linked to this visitorId (or links via leadId/phone/email).
+ */
+async function findAndLinkLead(db, { visitorId, leadId, phone, email }) {
+  // 1. Direct match on visitor_id
+  if (visitorId) {
+    const [byVisitor] = await db.query(
+      "SELECT id, name, timeline, visitor_id FROM leads WHERE visitor_id = ? ORDER BY punchDate DESC LIMIT 1",
+      [visitorId]
+    );
+    if (byVisitor[0]) return byVisitor[0];
+  }
+
+  // 2. Match by explicit lead ID
+  let matched = null;
+  if (leadId) {
+    const [byId] = await db.query(
+      "SELECT id, name, timeline, visitor_id FROM leads WHERE id = ? LIMIT 1",
+      [leadId]
+    );
+    if (byId[0]) matched = byId[0];
+  }
+
+  // 3. Match by last 10 digits of phone number
+  const phone10 = normalizePhone10(phone);
+  if (!matched && phone10) {
+    const [byPhone] = await db.query(
+      `SELECT id, name, timeline, visitor_id
+       FROM leads
+       WHERE RIGHT(REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(mobile, ''), '+', ''), ' ', ''), '-', ''), '(', ''), 10) = ?
+       ORDER BY punchDate DESC
+       LIMIT 1`,
+      [phone10]
+    );
+    if (byPhone[0]) matched = byPhone[0];
+  }
+
+  // 4. Match by email
+  const cleanEmail = cleanStr(email, 255).toLowerCase();
+  if (!matched && cleanEmail && cleanEmail.includes("@")) {
+    const [byEmail] = await db.query(
+      "SELECT id, name, timeline, visitor_id FROM leads WHERE LOWER(TRIM(COALESCE(email, ''))) = ? ORDER BY punchDate DESC LIMIT 1",
+      [cleanEmail]
+    );
+    if (byEmail[0]) matched = byEmail[0];
+  }
+
+  // Persist visitor_id onto the matched lead for instant future tracking
+  if (matched && visitorId && matched.visitor_id !== visitorId) {
+    await db
+      .query("UPDATE leads SET visitor_id = ? WHERE id = ?", [visitorId, matched.id])
+      .catch(() => {});
+  }
+
+  return matched;
+}
+
+/**
+ * Logs the website visit directly into the matched lead's timeline array.
+ */
+async function appendVisitToLeadTimeline(
+  db,
+  lead,
+  { pagePath, pageTitle, channel, source, deviceType }
+) {
+  if (!lead?.id) return;
+
+  let timeline = [];
+  try {
+    timeline = Array.isArray(lead.timeline)
+      ? [...lead.timeline]
+      : typeof lead.timeline === "string"
+      ? JSON.parse(lead.timeline || "[]")
+      : [];
+  } catch {
+    timeline = [];
+  }
+
+  const nowMs = Date.now();
+  // Deduplicate rapid reloads of the exact same page within 60 seconds
+  const recentDup = timeline.find((ev) => {
+    if (!ev || ev.source !== "Website Tracker") return false;
+    const evMs = new Date(ev.date || 0).getTime();
+    return (
+      ev.pagePath === pagePath &&
+      !Number.isNaN(evMs) &&
+      nowMs - evMs < 60_000
+    );
+  });
+  if (recentDup) return;
+
+  const eventLabel = describePageVisit(pagePath);
+  const cleanTitle = cleanStr(pageTitle, 140)
+    .replace(/\s*\|\s*Compare\s*Degree\s*$/i, "")
+    .trim();
+  const titlePart = cleanTitle ? `"${cleanTitle}" (${pagePath})` : pagePath;
+  const viaPart =
+    channel && channel !== "Direct" ? ` · Via ${channel} (${source})` : "";
+
+  timeline.unshift({
+    date: new Date(nowMs).toISOString(),
+    event: eventLabel,
+    detail: `Viewed ${titlePart}${viaPart} · ${deviceType || "Desktop"}`,
+    actor: lead.name || "Lead",
+    source: "Website Tracker",
+    pagePath,
+  });
+
+  // Keep timeline bounded (latest 200 events)
+  if (timeline.length > 200) {
+    timeline = timeline.slice(0, 200);
+  }
+
+  await db.query("UPDATE leads SET timeline = ? WHERE id = ?", [
+    JSON.stringify(timeline),
+    lead.id,
+  ]);
+}
+
+/**
  * POST /api/webhooks/track-visit
- * CORS-enabled public endpoint that records CompareDegree website visits & attribution.
+ * CORS-enabled public endpoint that:
+ * 1) Records CompareDegree website visits & attribution into `website_visits`.
+ * 2) Links `visitor_id` to already-punched leads (`action: "identify"` or via phone/email).
+ * 3) Instantly logs every website/blog/college visit into the matched lead's Activity History.
  */
 export async function POST(request) {
   try {
@@ -264,15 +406,39 @@ export async function POST(request) {
 
     const visitorId = cleanStr(body.visitorId, 64);
     const sessionId = cleanStr(body.sessionId, 64);
-    const pagePath = cleanStr(body.pagePath || "/", 512) || "/";
+    const leadId = cleanStr(body.leadId, 64);
+    const phone = cleanStr(body.phone, 40);
+    const email = cleanStr(body.email, 255);
+    const action = cleanStr(body.action, 32);
 
-    if (!visitorId || !sessionId) {
+    if (!visitorId) {
       return NextResponse.json(
-        { success: false, error: "visitorId and sessionId are required." },
+        { success: false, error: "visitorId is required." },
         { status: 400, headers: CORS_HEADERS }
       );
     }
 
+    await initDatabase();
+    const db = getDbPool();
+
+    // Identify-only ping (links visitorId to existing lead right after form submission)
+    if (action === "identify") {
+      const lead = await findAndLinkLead(db, { visitorId, leadId, phone, email });
+      return NextResponse.json(
+        { success: true, linkedLeadId: lead?.id || null },
+        { headers: CORS_HEADERS }
+      );
+    }
+
+    if (!sessionId) {
+      return NextResponse.json(
+        { success: false, error: "sessionId is required." },
+        { status: 400, headers: CORS_HEADERS }
+      );
+    }
+
+    const pagePath = cleanStr(body.pagePath || "/", 512) || "/";
+    const pageTitle = cleanStr(body.pageTitle, 200);
     const eventType =
       body.eventType === "session_start" ? "session_start" : "pageview";
     const landingPage = cleanStr(body.landingPage || pagePath, 512);
@@ -300,9 +466,6 @@ export async function POST(request) {
     const deviceType = cleanStr(body.deviceType, 32) || detectDevice(ua);
     const browser = detectBrowser(ua);
     const os = detectOs(ua);
-
-    await initDatabase();
-    const db = getDbPool();
 
     await db.query(
       `INSERT INTO website_visits (
@@ -332,7 +495,33 @@ export async function POST(request) {
       ]
     );
 
-    return NextResponse.json({ success: true }, { headers: CORS_HEADERS });
+    // Log activity immediately into the matched lead's Activity History panel
+    let linkedLeadId = null;
+    try {
+      const matchedLead = await findAndLinkLead(db, {
+        visitorId,
+        leadId,
+        phone,
+        email,
+      });
+      if (matchedLead) {
+        linkedLeadId = matchedLead.id;
+        await appendVisitToLeadTimeline(db, matchedLead, {
+          pagePath,
+          pageTitle,
+          channel,
+          source,
+          deviceType,
+        });
+      }
+    } catch (activityErr) {
+      console.warn("Lead activity tracking notice:", activityErr.message);
+    }
+
+    return NextResponse.json(
+      { success: true, linkedLeadId },
+      { headers: CORS_HEADERS }
+    );
   } catch (error) {
     console.error("POST /api/webhooks/track-visit error:", error);
     return NextResponse.json(
