@@ -17,7 +17,7 @@ export function useAuth() {
     (async () => {
       try {
         // Try to read from cookie via API (most reliable)
-        const res = await fetch("/api/auth/session");
+        const res = await fetch("/api/auth/session", { cache: "no-store" });
         const data = await res.json();
         if (mounted) {
           if (data.authenticated && data.session) {
@@ -28,23 +28,15 @@ export function useAuth() {
               localStorage.setItem(AUTH_STORAGE_KEY, "true");
               localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(data.session));
             } catch {}
-          } else if (data.blocked) {
+          } else {
+            // Server explicitly reported no valid session (or blocked) —
+            // clear stale localStorage to prevent login ↔ /admin/dashboard redirect loops.
             setSession(null);
             try {
               localStorage.setItem(AUTH_STORAGE_KEY, "false");
               localStorage.removeItem(USER_STORAGE_KEY);
+              localStorage.removeItem(ROLE_STORAGE_KEY);
             } catch {}
-          } else {
-            // Fall back to localStorage
-            const isAuth = localStorage.getItem(AUTH_STORAGE_KEY) === "true";
-            if (isAuth) {
-              const stored = localStorage.getItem(USER_STORAGE_KEY);
-              if (stored) {
-                try {
-                  setSession(JSON.parse(stored));
-                } catch {}
-              }
-            }
           }
         }
       } catch {

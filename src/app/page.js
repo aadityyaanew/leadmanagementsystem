@@ -2,33 +2,24 @@
 
 import React, { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { LoginScreen } from "@/components/dashboard/LoginScreen";
-import { useLeads } from "@/hooks/useLeads";
+import { useAuth } from "@/hooks/useAuth";
 
 export default function RootPortal() {
-  const { isAuthenticated, login, currentRoleKey, isLoaded } = useLeads();
+  const { isAuthenticated, userRoleKey, isLoaded } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
-    if (isLoaded && isAuthenticated) {
-      if (currentRoleKey === "ADMIN") {
-        router.push("/admin/dashboard");
+    if (!isLoaded) return;
+    if (isAuthenticated) {
+      if (userRoleKey === "ADMIN") {
+        router.replace("/admin/dashboard");
       } else {
-        router.push("/crm");
+        router.replace("/crm/dashboard");
       }
+    } else {
+      router.replace("/login");
     }
-  }, [isLoaded, isAuthenticated, currentRoleKey, router]);
-
-  // Redirect to login if not authenticated
-  useEffect(() => {
-    if (isLoaded && !isAuthenticated) {
-      router.push("/login");
-    }
-  }, [isLoaded, isAuthenticated, router]);
-
-  if (!isAuthenticated) {
-    return null;
-  }
+  }, [isLoaded, isAuthenticated, userRoleKey, router]);
 
   return (
     <div className="min-h-screen bg-slate-50 flex items-center justify-center">
