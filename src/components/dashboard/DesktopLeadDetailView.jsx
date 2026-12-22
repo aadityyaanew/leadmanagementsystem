@@ -844,8 +844,8 @@ export function DesktopLeadDetailView({
         {/* RIGHT MAIN PANEL */}
         <main className="flex-1 bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden shadow-xs">
           {/* Top Tabs */}
-          <div className="border-b border-slate-200 px-5 flex items-center justify-between shrink-0">
-            <div className="flex items-center gap-6 overflow-x-auto">
+          <div className="border-b-2 border-rose-100 bg-rose-50/35 px-4 py-2.5 flex items-center justify-between gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 flex-wrap">
               {[
                 { id: "activity", label: "Activity History" },
                 ...(canUseWhatsAppTab ? [{ id: "whatsapp", label: "WhatsApp Chat" }] : []),
@@ -872,15 +872,22 @@ export function DesktopLeadDetailView({
                     type="button"
                     onClick={() => setActiveTab(t.id)}
                     className={cn(
-                      "py-3.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap flex items-center gap-1.5 cursor-pointer",
+                      "px-3 py-1.5 rounded-lg text-[12px] font-bold transition-all whitespace-nowrap flex items-center gap-1.5 cursor-pointer",
                       isActive
-                        ? "border-[#8B1E1E] text-[#8B1E1E]"
-                        : "border-transparent text-slate-600 hover:text-slate-900"
+                        ? "bg-[#8B1E1E] text-white shadow-sm"
+                        : "bg-white/80 text-slate-700 border border-slate-200/80 hover:border-rose-300 hover:bg-rose-50 hover:text-[#8B1E1E]"
                     )}
                   >
                     <span>{t.label}</span>
                     {typeof t.count === "number" && t.count > 0 && (
-                      <span className="px-1.5 py-0.2 rounded bg-red-600 text-white text-[10px] font-bold">
+                      <span
+                        className={cn(
+                          "px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none",
+                          isActive
+                            ? "bg-white text-[#8B1E1E]"
+                            : "bg-[#8B1E1E] text-white"
+                        )}
+                      >
                         {t.count}
                       </span>
                     )}
@@ -889,14 +896,15 @@ export function DesktopLeadDetailView({
               })}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
-                onClick={() => setDateOrder((d) => (d === "desc" ? "asc" : "desc"))}
-                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg cursor-pointer"
-                title="Toggle timeline order"
+                onClick={() => window.location.reload()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-rose-200 bg-white text-[12px] font-bold text-[#8B1E1E] hover:bg-[#8B1E1E] hover:text-white transition-colors shadow-2xs cursor-pointer"
+                title="Refresh lead details"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
+                <span>Refresh</span>
               </button>
             </div>
           </div>
