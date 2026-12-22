@@ -16,12 +16,12 @@ import {
   UserCog,
   BarChart3,
   KeyRound,
-  ExternalLink,
   Calculator,
   Wallet,
   Trophy,
   MessageCircle,
   Gauge,
+  Globe,
 } from "lucide-react";
 import { ROLE_PERMISSIONS, getRoleLabel, getRoleBadgeClass } from "@/lib/auth";
 import { EmiCalculatorModal } from "@/components/common/EmiCalculatorModal";
@@ -147,6 +147,12 @@ export default function CRMLayout({ children }) {
       label: "WhatsApp Inbox",
       icon: MessageCircle,
       show: canAccessWhatsApp,
+    },
+    {
+      href: "/crm/aps",
+      label: "APS Portal",
+      icon: Globe,
+      show: true,
     },
     {
       href: "/crm/reports",
@@ -283,16 +289,6 @@ export default function CRMLayout({ children }) {
               <span className="flex-1 text-left">Payout Calculator</span>
             </button>
           )}
-          <a
-            href="https://aps.comparedegree.com"
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => setSidebarOpen(false)}
-            className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:text-[#8B1E1E] hover:bg-rose-50/70 transition-all group"
-          >
-            <ExternalLink className="h-4 w-4 flex-shrink-0 text-slate-400 group-hover:text-[#8B1E1E] transition-colors" />
-            <span className="flex-1">APS</span>
-          </a>
         </nav>
 
         {/* Bottom actions */}
