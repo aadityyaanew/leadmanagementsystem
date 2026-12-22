@@ -56,7 +56,7 @@ function maskEmail(email = "") {
 
 export { maskEmail };
 
-export async function sendMail({ to, bcc, replyTo, subject, html, text }) {
+export async function sendMail({ to, bcc, replyTo, subject, html, text, attachments }) {
   if (!to || !String(to).includes("@")) {
     return { skipped: true, reason: "missing_email" };
   }
@@ -75,6 +75,9 @@ export async function sendMail({ to, bcc, replyTo, subject, html, text }) {
     payload.bcc = bcc;
   } else if (typeof bcc === "string" && bcc.includes("@")) {
     payload.bcc = bcc.trim();
+  }
+  if (Array.isArray(attachments) && attachments.length > 0) {
+    payload.attachments = attachments;
   }
   const info = await client.sendMail(payload);
   return { success: true, messageId: info.messageId };

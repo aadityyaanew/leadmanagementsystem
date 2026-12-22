@@ -428,6 +428,32 @@ export async function initDatabase() {
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
       `);
 
+      // ─── Admin Bulk Email & WhatsApp Campaigns ───────────────────────────
+      await db.query(`
+        CREATE TABLE IF NOT EXISTS bulk_campaigns (
+          id INT AUTO_INCREMENT PRIMARY KEY,
+          channel VARCHAR(16) NOT NULL,
+          title VARCHAR(255) NOT NULL,
+          subject VARCHAR(255) DEFAULT NULL,
+          message TEXT DEFAULT NULL,
+          image_url TEXT DEFAULT NULL,
+          template_name VARCHAR(255) DEFAULT NULL,
+          template_language VARCHAR(32) DEFAULT NULL,
+          filter_source VARCHAR(255) DEFAULT NULL,
+          filter_date_from VARCHAR(32) DEFAULT NULL,
+          filter_date_to VARCHAR(32) DEFAULT NULL,
+          total_targeted INT NOT NULL DEFAULT 0,
+          sent_count INT NOT NULL DEFAULT 0,
+          failed_count INT NOT NULL DEFAULT 0,
+          skipped_count INT NOT NULL DEFAULT 0,
+          created_by_id INT DEFAULT NULL,
+          created_by_name VARCHAR(255) DEFAULT NULL,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          INDEX idx_bc_created (created_at),
+          INDEX idx_bc_channel (channel)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+      `);
+
       // ─── Unit-Wise Notifications (Admin Push → Everyone Receives) ──────────
       await db.query(`
         CREATE TABLE IF NOT EXISTS notifications (

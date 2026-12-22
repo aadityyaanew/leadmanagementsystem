@@ -31,6 +31,7 @@ import {
   Settings2,
   Gauge,
   Bell,
+  Megaphone,
 } from "lucide-react";
 import { EmiCalculatorModal } from "@/components/common/EmiCalculatorModal";
 import { PayoutCalculatorModal } from "@/components/common/PayoutCalculatorModal";
@@ -52,8 +53,9 @@ const NAV_ITEMS = [
   { href: "/admin/aps",          label: "APS Portal",    icon: Globe },
   { href: "/admin/achievements", label: "Achievements",  icon: Trophy },
   { href: "/admin/performance",   label: "Performance",   icon: Gauge },
-  { href: "/admin/notifications", label: "Notifications", icon: Bell },
-  { href: "/admin/reports",       label: "Reports",      icon: BarChart3 },
+  { href: "/admin/notifications",  label: "Notifications",  icon: Bell },
+  { href: "/admin/bulk-campaigns", label: "Bulk Campaigns", icon: Megaphone },
+  { href: "/admin/reports",        label: "Reports",      icon: BarChart3 },
 ];
 
 export default function AdminLayout({ children }) {

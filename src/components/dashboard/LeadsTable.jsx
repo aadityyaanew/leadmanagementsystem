@@ -20,6 +20,7 @@ import {
   ArrowRightLeft,
 } from "lucide-react";
 import { TransferLeadModal } from "./TransferLeadModal";
+import { UpdateLeadStageModal } from "./UpdateLeadStageModal";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Tooltip } from "@/components/ui/Tooltip";
@@ -79,6 +80,7 @@ export function LeadsTable({
   const [rawUnits, setRawUnits] = useState([]);
   const [statusOptions, setStatusOptions] = useState([]);
   const [transferLead, setTransferLead] = useState(null);
+  const [stageLead, setStageLead] = useState(null);
   const [columnOrder, setColumnOrder] = useState(DEFAULT_COLUMN_ORDER);
   const [draggedCol, setDraggedCol] = useState(null);
   const [dragOverCol, setDragOverCol] = useState(null);
@@ -559,36 +561,20 @@ export function LeadsTable({
         return (
           <td key={colKey} className={densityStyles[density]}>
             {currentRoleKey === "ADMIN" ? (
-              <DropdownMenu
-                trigger={
-                  <button
-                    type="button"
-                    className={cn(
-                      "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-all hover:ring-2 hover:ring-offset-1 hover:ring-slate-300",
-                      statusMeta.bg,
-                      statusMeta.color,
-                      statusMeta.border
-                    )}
-                  >
-                    <span className={cn("h-1.5 w-1.5 rounded-full", statusMeta.dot)} />
-                    <span>{lead.status}</span>
-                  </button>
-                }
+              <button
+                type="button"
+                onClick={() => setStageLead(lead)}
+                title="Click to update Lead Stage & Sub-Stage"
+                className={cn(
+                  "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-all hover:ring-2 hover:ring-offset-1 hover:ring-slate-300 cursor-pointer",
+                  statusMeta.bg,
+                  statusMeta.color,
+                  statusMeta.border
+                )}
               >
-                <DropdownMenuLabel>Change Lead Stage</DropdownMenuLabel>
-                {effectiveStatuses.filter((s) => !(s.adminOnly && currentRoleKey === "COUNSELLOR")).map((status) => (
-                  <DropdownMenuItem
-                    key={status.id}
-                    onClick={() => onQuickStatusChange(lead.id, status.id)}
-                    className="gap-2"
-                  >
-                    <span className={cn("h-2 w-2 rounded-full", status.dot)} />
-                    <span className={status.id === lead.status ? "font-bold text-[#8B1E1E]" : ""}>
-                      {status.label}
-                    </span>
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenu>
+                <span className={cn("h-1.5 w-1.5 rounded-full", statusMeta.dot)} />
+                <span>{lead.status}</span>
+              </button>
             ) : (
               <span
                 title="Open lead to update Lead Stage & Sub-Stage"
@@ -637,6 +623,7 @@ export function LeadsTable({
               id: st.name,
               label: st.name,
               adminOnly: Boolean(st.admin_only),
+              subStages: Array.isArray(st.sub_stages) ? st.sub_stages : [],
             }))
           );
         }
@@ -1057,6 +1044,15 @@ export function LeadsTable({
         unitOptions={rawUnits}
         rawCounsellors={rawCounsellors}
         onConfirmTransfer={onTransferLead}
+      />
+
+      <UpdateLeadStageModal
+        open={Boolean(stageLead)}
+        onClose={() => setStageLead(null)}
+        lead={stageLead}
+        statusOptions={effectiveStatuses}
+        currentRoleKey={currentRoleKey}
+        onConfirm={onQuickStatusChange}
       />
     </div>
   );
