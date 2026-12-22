@@ -21,6 +21,11 @@ export const metadata = {
   title: "Compare Degree | Admissions & Lead Management Platform",
   description:
     "Smart Decisions, Brighter Futures — Centralized Lead Management System & CMS Pro for Compare Degree.",
+  icons: {
+    icon: "/logo.jpeg",
+    shortcut: "/logo.jpeg",
+    apple: "/logo.jpeg",
+  },
 };
 
 export default function RootLayout({ children }) {
