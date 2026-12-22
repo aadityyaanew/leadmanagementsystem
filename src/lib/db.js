@@ -217,6 +217,8 @@ export async function initDatabase() {
   await safeAddColumn("leads", "reminder_sent_at DATETIME DEFAULT NULL");
   await safeAddColumn("users", "mask_contact TINYINT(1) DEFAULT 0");
   await safeAddColumn("users", "can_access_payout TINYINT(1) DEFAULT 0");
+  await safeAddColumn("users", "performance_tracking TINYINT(1) DEFAULT 0");
+  await safeAddColumn("users", "round_robin_eligible TINYINT(1) DEFAULT 1");
   await safeAddColumn("call_logs", "unit_id INT DEFAULT NULL");
   await safeAddColumn("call_logs", "unit_name VARCHAR(255) DEFAULT NULL");
 
@@ -377,6 +379,74 @@ export async function initDatabase() {
           updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
           UNIQUE KEY uniq_counsellor_month (counsellor_id, period_month),
           INDEX idx_target_month (period_month)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+      `);
+
+      // ─── Unit-Wise Counselor Performance Calculator Tables ────────────────
+      await db.query(`
+        CREATE TABLE IF NOT EXISTS performance_config (
+          config_key VARCHAR(64) PRIMARY KEY,
+          config_value TEXT NOT NULL,
+          updated_by_id INT DEFAULT NULL,
+          updated_by_name VARCHAR(255) DEFAULT NULL,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+      `);
+
+      await db.query(`
+        CREATE TABLE IF NOT EXISTS performance_records (
+          id INT AUTO_INCREMENT PRIMARY KEY,
+          counsellor_id INT NOT NULL,
+          counsellor_name VARCHAR(255) DEFAULT NULL,
+          employee_id VARCHAR(128) DEFAULT NULL,
+          unit_id INT DEFAULT NULL,
+          unit_name VARCHAR(255) DEFAULT NULL,
+          unit_head_name VARCHAR(255) DEFAULT NULL,
+          period_month INT NOT NULL,
+          period_year INT NOT NULL,
+          revenue_target DECIMAL(14,2) NOT NULL DEFAULT 0,
+          revenue_achieved DECIMAL(14,2) NOT NULL DEFAULT 0,
+          admission_target INT NOT NULL DEFAULT 0,
+          admissions_achieved INT NOT NULL DEFAULT 0,
+          use_crm_data TINYINT(1) NOT NULL DEFAULT 1,
+          rev_achievement_pct DECIMAL(8,2) NOT NULL DEFAULT 0,
+          admission_achievement_pct DECIMAL(8,2) NOT NULL DEFAULT 0,
+          overall_performance_pct DECIMAL(8,2) NOT NULL DEFAULT 0,
+          performance_category VARCHAR(64) NOT NULL DEFAULT 'Underperforming',
+          pip_status VARCHAR(64) NOT NULL DEFAULT 'PIP Applicable',
+          incentive_status VARCHAR(128) NOT NULL DEFAULT 'Not Eligible',
+          is_finalized TINYINT(1) NOT NULL DEFAULT 0,
+          finalized_by_id INT DEFAULT NULL,
+          finalized_by_name VARCHAR(255) DEFAULT NULL,
+          finalized_at DATETIME DEFAULT NULL,
+          updated_by_id INT DEFAULT NULL,
+          updated_by_name VARCHAR(255) DEFAULT NULL,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+          UNIQUE KEY uniq_perf_counsellor_period (counsellor_id, period_month, period_year),
+          INDEX idx_perf_unit_period (unit_id, period_year, period_month),
+          INDEX idx_perf_category (performance_category)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+      `);
+
+      await db.query(`
+        CREATE TABLE IF NOT EXISTS performance_audit_logs (
+          id BIGINT AUTO_INCREMENT PRIMARY KEY,
+          record_id INT DEFAULT NULL,
+          counsellor_id INT DEFAULT NULL,
+          counsellor_name VARCHAR(255) DEFAULT NULL,
+          unit_id INT DEFAULT NULL,
+          period_month INT DEFAULT NULL,
+          period_year INT DEFAULT NULL,
+          action VARCHAR(64) NOT NULL,
+          old_values TEXT DEFAULT NULL,
+          new_values TEXT DEFAULT NULL,
+          actor_id INT DEFAULT NULL,
+          actor_name VARCHAR(255) DEFAULT NULL,
+          actor_role VARCHAR(32) DEFAULT NULL,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          INDEX idx_perf_audit_counsellor (counsellor_id, created_at),
+          INDEX idx_perf_audit_unit (unit_id, created_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
       `);
 

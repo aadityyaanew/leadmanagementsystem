@@ -120,7 +120,7 @@ export function AchievementsView() {
   const [targetMonth, setTargetMonth] = useState(defaultMonthStr);
   const [counsellorsList, setCounsellorsList] = useState([]);
   const [targetForm, setTargetForm] = useState({
-    counsellor_id: "",
+    counsellor_ids: [],
     target_revenue: "",
     target_admissions: "",
   });
@@ -136,7 +136,9 @@ export function AchievementsView() {
       .then((r) => r.json())
       .then((json) => {
         if (json.success && Array.isArray(json.rawCounsellors)) {
-          setCounsellorsList(json.rawCounsellors);
+          setCounsellorsList(
+            json.rawCounsellors.filter((c) => Number(c.unit_allow_lead_revenue) === 1)
+          );
         }
       })
       .catch(() => {});
@@ -164,8 +166,8 @@ export function AchievementsView() {
 
   const handleSaveTarget = async (e) => {
     e.preventDefault();
-    if (!targetForm.counsellor_id) {
-      addToast({ title: "Required", description: "Please select a counsellor.", type: "error" });
+    if (!Array.isArray(targetForm.counsellor_ids) || targetForm.counsellor_ids.length === 0) {
+      addToast({ title: "Required", description: "Please select at least one permitted counsellor.", type: "error" });
       return;
     }
     setSavingTarget(true);
@@ -174,7 +176,7 @@ export function AchievementsView() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          counsellor_id: Number(targetForm.counsellor_id),
+          counsellor_ids: targetForm.counsellor_ids.map((id) => Number(id)),
           period_month: targetMonth,
           target_revenue: Number(targetForm.target_revenue) || 0,
           target_admissions: Number(targetForm.target_admissions) || 0,
@@ -184,9 +186,14 @@ export function AchievementsView() {
       if (!res.ok || !json.success) {
         throw new Error(json.error || "Failed to save target");
       }
-      setTargetForm({ counsellor_id: "", target_revenue: "", target_admissions: "" });
+      const savedCount = json.count || targetForm.counsellor_ids.length;
+      setTargetForm({ counsellor_ids: [], target_revenue: "", target_admissions: "" });
       await loadData();
-      addToast({ title: "Target Saved", description: `Monthly target updated for ${targetMonth}.`, type: "success" });
+      addToast({
+        title: "Target Saved",
+        description: `Monthly target assigned to ${savedCount} counsellor${savedCount > 1 ? "s" : ""} for ${targetMonth}.`,
+        type: "success",
+      });
     } catch (err) {
       addToast({ title: "Error", description: err.message, type: "error" });
     } finally {
@@ -521,25 +528,77 @@ export function AchievementsView() {
               {isAdmin && (
                 <form
                   onSubmit={handleSaveTarget}
-                  className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 items-end"
+                  className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-3"
                 >
                   <div>
-                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">
-                      Counsellor <span className="text-red-500">*</span>
-                    </label>
-                    <select
-                      value={targetForm.counsellor_id}
-                      onChange={(e) => setTargetForm((p) => ({ ...p, counsellor_id: e.target.value }))}
-                      className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-800"
-                    >
-                      <option value="">-- Select Counsellor --</option>
-                      {counsellorsList.map((c) => (
-                        <option key={c.id} value={String(c.id)}>
-                          {c.name} — {c.unit_name || "No Unit"}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <label className="block text-[10px] font-semibold text-slate-600">
+                        Permitted Counsellors <span className="text-red-500">*</span>
+                        {targetForm.counsellor_ids.length > 0 && (
+                          <span className="ml-1.5 px-1.5 py-0.5 rounded-full bg-rose-100 text-[#8B1E1E] font-bold">
+                            {targetForm.counsellor_ids.length} selected
+                          </span>
+                        )}
+                      </label>
+                      {counsellorsList.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setTargetForm((p) => ({
+                              ...p,
+                              counsellor_ids:
+                                p.counsellor_ids.length === counsellorsList.length
+                                  ? []
+                                  : counsellorsList.map((c) => String(c.id)),
+                            }))
+                          }
+                          className="text-[10px] font-semibold text-[#8B1E1E] hover:underline cursor-pointer"
+                        >
+                          {targetForm.counsellor_ids.length === counsellorsList.length
+                            ? "Clear all"
+                            : `Select all (${counsellorsList.length})`}
+                        </button>
+                      )}
+                    </div>
+                    {counsellorsList.length === 0 ? (
+                      <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-[11px] text-slate-400">
+                        No permitted unit counsellors found. Enable &quot;Allow Lead Revenue&quot; on a unit first.
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto rounded-lg border border-slate-200 bg-white p-2">
+                        {counsellorsList.map((c) => {
+                          const cid = String(c.id);
+                          const checked = targetForm.counsellor_ids.includes(cid);
+                          return (
+                            <label
+                              key={c.id}
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-medium cursor-pointer transition-colors ${
+                                checked
+                                  ? "bg-[#FDF2F2] border-[#8B1E1E] text-[#8B1E1E] font-semibold"
+                                  : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100"
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() =>
+                                  setTargetForm((p) => ({
+                                    ...p,
+                                    counsellor_ids: p.counsellor_ids.includes(cid)
+                                      ? p.counsellor_ids.filter((x) => x !== cid)
+                                      : [...p.counsellor_ids, cid],
+                                  }))
+                                }
+                                className="h-3.5 w-3.5 rounded border-slate-300 text-[#8B1E1E] focus:ring-[#8B1E1E]"
+                              />
+                              {c.name} <span className="text-[10px] opacity-70">({c.unit_name || "No Unit"})</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
                   <div>
                     <label className="block text-[10px] font-semibold text-slate-600 mb-1">
                       Target Revenue (₹)
@@ -573,8 +632,13 @@ export function AchievementsView() {
                     disabled={savingTarget}
                     className="h-9 px-4 rounded-lg bg-[#8B1E1E] text-white text-xs font-semibold hover:bg-[#6d1414] transition-colors cursor-pointer disabled:opacity-60"
                   >
-                    {savingTarget ? "Saving..." : "Set / Update Target"}
+                    {savingTarget
+                      ? "Saving..."
+                      : targetForm.counsellor_ids.length > 1
+                        ? `Set Target (${targetForm.counsellor_ids.length})`
+                        : "Set / Update Target"}
                   </button>
+                  </div>
                 </form>
               )}
 

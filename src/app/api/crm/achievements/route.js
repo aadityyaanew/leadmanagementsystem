@@ -67,6 +67,27 @@ export async function GET(request) {
     const where = [];
     const params = [];
 
+    // Enforce unit-level allow_lead_revenue permission for non-Admin roles
+    if (session.role !== "Admin") {
+      const [permRows] = await db.query(
+        `SELECT GREATEST(
+                  COALESCE(un.allow_lead_revenue, 0),
+                  COALESCE((SELECT MAX(un2.allow_lead_revenue) FROM units un2 WHERE un2.head_user_id = u.id AND un2.is_active = 1), 0)
+                ) AS allowed
+         FROM users u
+         LEFT JOIN units un ON u.unit_id = un.id AND un.is_active = 1
+         WHERE u.id = ?
+         LIMIT 1`,
+        [session.id]
+      );
+      if (!permRows[0] || Number(permRows[0].allowed) !== 1) {
+        return NextResponse.json(
+          { success: false, error: "Achievements access is not enabled for your unit." },
+          { status: 403 }
+        );
+      }
+    }
+
     if (session.role === "UnitHead") {
       const [unitRows] = await db.query(
         "SELECT id FROM units WHERE head_user_id = ? OR id = ?",

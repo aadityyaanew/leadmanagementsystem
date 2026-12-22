@@ -79,61 +79,95 @@ export async function POST(request) {
     const db = getDbPool();
 
     const body = await request.json();
-    const counsellorId = Number(body.counsellor_id);
+    const rawIds = Array.isArray(body.counsellor_ids)
+      ? body.counsellor_ids
+      : body.counsellor_id
+        ? [body.counsellor_id]
+        : [];
+    const counsellorIds = Array.from(
+      new Set(
+        rawIds
+          .map((x) => Number(x))
+          .filter((n) => Number.isFinite(n) && n > 0)
+      )
+    );
     const periodMonth = String(body.period_month || "").trim();
     const targetRevenue = Math.max(0, Number(body.target_revenue) || 0);
     const targetAdmissions = Math.max(0, Math.floor(Number(body.target_admissions) || 0));
 
-    if (!Number.isFinite(counsellorId) || counsellorId <= 0) {
-      return NextResponse.json({ success: false, error: "Please select a counsellor." }, { status: 400 });
+    if (counsellorIds.length === 0) {
+      return NextResponse.json({ success: false, error: "Please select at least one counsellor." }, { status: 400 });
     }
     if (!/^\d{4}-\d{2}$/.test(periodMonth)) {
       return NextResponse.json({ success: false, error: "Valid month (YYYY-MM) is required." }, { status: 400 });
     }
 
+    const placeholders = counsellorIds.map(() => "?").join(", ");
     const [uRows] = await db.query(
-      `SELECT u.id, u.name, u.unit_id, un.name AS unit_name
+      `SELECT u.id, u.name, u.unit_id, un.name AS unit_name,
+              GREATEST(
+                COALESCE(un.allow_lead_revenue, 0),
+                COALESCE((SELECT MAX(un2.allow_lead_revenue) FROM units un2 WHERE un2.head_user_id = u.id AND un2.is_active = 1), 0)
+              ) AS unit_allow_lead_revenue
        FROM users u
        LEFT JOIN units un ON u.unit_id = un.id
-       WHERE u.id = ? LIMIT 1`,
-      [counsellorId]
+       WHERE u.id IN (${placeholders})`,
+      counsellorIds
     );
-    if (!uRows[0]) {
-      return NextResponse.json({ success: false, error: "Counsellor not found." }, { status: 404 });
+    if (uRows.length === 0) {
+      return NextResponse.json({ success: false, error: "No matching counsellors found." }, { status: 404 });
     }
-    const u = uRows[0];
 
-    await db.query(
-      `INSERT INTO counsellor_targets
-         (counsellor_id, counsellor_name, unit_id, unit_name, period_month, target_revenue, target_admissions, set_by_id, set_by_name)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE
-         counsellor_name = VALUES(counsellor_name),
-         unit_id = VALUES(unit_id),
-         unit_name = VALUES(unit_name),
-         target_revenue = VALUES(target_revenue),
-         target_admissions = VALUES(target_admissions),
-         set_by_id = VALUES(set_by_id),
-         set_by_name = VALUES(set_by_name)`,
-      [
-        u.id,
-        u.name,
-        u.unit_id || null,
-        u.unit_name || null,
-        periodMonth,
-        targetRevenue,
-        targetAdmissions,
-        session.id,
-        session.name || "Admin",
-      ]
-    );
+    const blocked = uRows.filter((u) => Number(u.unit_allow_lead_revenue) !== 1);
+    if (blocked.length > 0) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Targets can only be assigned to counsellors in permitted units (Achievements enabled). Blocked: ${blocked.map((b) => b.name).join(", ")}`,
+        },
+        { status: 400 }
+      );
+    }
 
+    for (const u of uRows) {
+      await db.query(
+        `INSERT INTO counsellor_targets
+           (counsellor_id, counsellor_name, unit_id, unit_name, period_month, target_revenue, target_admissions, set_by_id, set_by_name)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE
+           counsellor_name = VALUES(counsellor_name),
+           unit_id = VALUES(unit_id),
+           unit_name = VALUES(unit_name),
+           target_revenue = VALUES(target_revenue),
+           target_admissions = VALUES(target_admissions),
+           set_by_id = VALUES(set_by_id),
+           set_by_name = VALUES(set_by_name)`,
+        [
+          u.id,
+          u.name,
+          u.unit_id || null,
+          u.unit_name || null,
+          periodMonth,
+          targetRevenue,
+          targetAdmissions,
+          session.id,
+          session.name || "Admin",
+        ]
+      );
+    }
+
+    const savedIds = uRows.map((u) => u.id);
     const [savedRows] = await db.query(
-      "SELECT * FROM counsellor_targets WHERE counsellor_id = ? AND period_month = ? LIMIT 1",
-      [u.id, periodMonth]
+      `SELECT * FROM counsellor_targets WHERE counsellor_id IN (${savedIds.map(() => "?").join(", ")}) AND period_month = ?`,
+      [...savedIds, periodMonth]
     );
 
-    return NextResponse.json({ success: true, target: savedRows[0] });
+    return NextResponse.json({
+      success: true,
+      count: savedRows.length,
+      target: savedRows[0] || null,
+      targets: savedRows,
+    });
   } catch (error) {
     console.error("POST /api/crm/achievements/targets error:", error);
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });

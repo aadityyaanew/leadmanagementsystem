@@ -24,6 +24,7 @@ export async function GET() {
       const db = getDbPool();
       const [rows] = await db.query(
         `SELECT u.id, u.is_active, u.role, u.unit_id, u.phone, u.can_access_payout,
+                u.performance_tracking,
                 un.is_active AS unit_is_active, un.name AS unit_name,
                 un.allow_lead_email AS unit_allow_lead_email,
                 GREATEST(
@@ -91,6 +92,9 @@ export async function GET() {
         whatsapp_unit_head_monitoring: Boolean(
           user.role === "Admin" ||
             (user.role === "UnitHead" && Number(user.unit_wa_monitoring) === 1)
+        ),
+        performance_tracking: Boolean(
+          user.role === "Counsellor" && Number(user.performance_tracking) === 1
         ),
       };
       return NextResponse.json({ authenticated: true, session: freshSession });

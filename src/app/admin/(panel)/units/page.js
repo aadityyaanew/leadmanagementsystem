@@ -45,7 +45,7 @@ export default function AdminUnitsPage() {
         const names = d.sources
           .filter((s) => Number(s.is_active) === 1)
           .map((s) => s.name);
-        const core = ["CompareDegree Portal", "Online Manipal Website", "meta ads"];
+        const core = ["CompareDegree Portal", "Online Manipal Website", "meta ads", "WhatsApp"];
         const merged = Array.from(new Set([...names, ...core]));
         setSources(merged);
       }

@@ -60,7 +60,7 @@ export async function POST(request) {
     }
 
     const body = await request.json();
-    const { name, email, employee_id, password, role, phone, unit_id, mask_contact, can_access_payout } = body;
+    const { name, email, employee_id, password, role, phone, unit_id, mask_contact, can_access_payout, performance_tracking, round_robin_eligible } = body;
 
     if (session.role === "UnitHead") {
       if (role !== "Counsellor") {
@@ -99,8 +99,8 @@ export async function POST(request) {
       : name.slice(0, 2).toUpperCase();
 
     const [result] = await db.query(
-      `INSERT INTO users (name, email, employee_id, password, role, phone, unit_id, avatar, mask_contact, can_access_payout) 
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO users (name, email, employee_id, password, role, phone, unit_id, avatar, mask_contact, can_access_payout, performance_tracking, round_robin_eligible) 
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         name,
         email || null,
@@ -112,6 +112,8 @@ export async function POST(request) {
         avatar,
         role === "Counsellor" && mask_contact ? 1 : 0,
         role === "UnitHead" && can_access_payout ? 1 : 0,
+        session.role === "Admin" && (role === "Counsellor" || role === "UnitHead") && performance_tracking ? 1 : 0,
+        session.role === "Admin" && round_robin_eligible !== undefined ? (round_robin_eligible ? 1 : 0) : 1,
       ]
     );
 
@@ -138,7 +140,7 @@ export async function PUT(request) {
     }
 
     const body = await request.json();
-    const { id, name, email, employee_id, password, role, phone, unit_id, is_active, mask_contact, can_access_payout } = body;
+    const { id, name, email, employee_id, password, role, phone, unit_id, is_active, mask_contact, can_access_payout, performance_tracking, round_robin_eligible } = body;
 
     if (!id) {
       return NextResponse.json({ success: false, error: "id is required" }, { status: 400 });
@@ -212,6 +214,14 @@ export async function PUT(request) {
     if (session.role === "Admin" && can_access_payout !== undefined) {
       updates.push("can_access_payout = ?");
       values.push(can_access_payout ? 1 : 0);
+    }
+    if (session.role === "Admin" && performance_tracking !== undefined) {
+      updates.push("performance_tracking = ?");
+      values.push(performance_tracking ? 1 : 0);
+    }
+    if (session.role === "Admin" && round_robin_eligible !== undefined) {
+      updates.push("round_robin_eligible = ?");
+      values.push(round_robin_eligible ? 1 : 0);
     }
 
     if (updates.length === 0) {

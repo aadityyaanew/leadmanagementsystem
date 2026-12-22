@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { NextResponse } from "next/server";
 import { getDbPool, initDatabase } from "@/lib/db";
 import { maskEmail, sendOtpEmail } from "@/lib/mailer";
+import { sendWhatsAppOtp } from "@/lib/whatsapp";
 
 const OTP_EXPIRY_MINUTES = 10;
 const REQUEST_COOLDOWN_SECONDS = 30;
@@ -61,12 +62,14 @@ export async function POST(request) {
       );
     }
 
-    if (!user.email || !String(user.email).includes("@")) {
+    const hasEmail = Boolean(user.email && String(user.email).includes("@"));
+    const hasPhone = Boolean(user.phone && String(user.phone).replace(/\D/g, "").length >= 10);
+    if (!hasEmail && !hasPhone) {
       return NextResponse.json(
         {
           success: false,
           error:
-            "No valid email address is registered for this account. Please contact your Administrator to add your email for OTP login.",
+            "No valid email or WhatsApp phone number is registered for this account. Please contact your Administrator.",
         },
         { status: 400 }
       );
@@ -123,29 +126,59 @@ export async function POST(request) {
       [user.id, tempToken, otpHash, expiresAt]
     );
 
-    try {
-      await sendOtpEmail({
-        to: user.email,
-        name: user.name,
-        otp,
-        expiresMinutes: OTP_EXPIRY_MINUTES,
-      });
-    } catch (mailError) {
-      console.error("Failed to send passwordless OTP email:", mailError);
-      return NextResponse.json(
-        {
-          success: false,
-          error: "Could not send OTP email. Please verify SMTP settings or try again shortly.",
-        },
-        { status: 500 }
-      );
+    // 1. Try WhatsApp OTP first (if phone is registered & approved AUTHENTICATION template exists)
+    let channel = "email";
+    let maskedDestination = hasEmail ? maskEmail(user.email) : "";
+    let waError = null;
+
+    if (hasPhone) {
+      const waRes = await sendWhatsAppOtp({ db, toPhone: user.phone, otp });
+      if (waRes.ok) {
+        channel = "whatsapp";
+        maskedDestination = waRes.maskedPhone;
+      } else if (!waRes.skipped) {
+        waError = waRes.errorMessage;
+        console.warn("WhatsApp OTP failed, falling back to email:", waRes.errorMessage);
+      }
+    }
+
+    // 2. Fallback to Email OTP if WhatsApp wasn't sent
+    if (channel !== "whatsapp") {
+      if (!hasEmail) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: waError || "Could not send WhatsApp OTP and no email address is registered.",
+          },
+          { status: 500 }
+        );
+      }
+      try {
+        await sendOtpEmail({
+          to: user.email,
+          name: user.name,
+          otp,
+          expiresMinutes: OTP_EXPIRY_MINUTES,
+        });
+      } catch (mailError) {
+        console.error("Failed to send passwordless OTP email:", mailError);
+        return NextResponse.json(
+          {
+            success: false,
+            error: "Could not send OTP via WhatsApp or Email. Please try again shortly.",
+          },
+          { status: 500 }
+        );
+      }
     }
 
     return NextResponse.json({
       success: true,
       otpRequired: true,
       tempToken,
-      maskedEmail: maskEmail(user.email),
+      channel,
+      maskedEmail: maskedDestination,
+      maskedPhone: channel === "whatsapp" ? maskedDestination : null,
       expiresInMinutes: OTP_EXPIRY_MINUTES,
     });
   } catch (error) {

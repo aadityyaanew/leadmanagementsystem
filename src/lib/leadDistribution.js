@@ -68,7 +68,8 @@ export async function getEligibleCounsellorsForUnit(db, unitId) {
   const [rows] = await db.query(
     `SELECT id, name, employee_id, email, phone, role 
      FROM users 
-     WHERE unit_id = ? AND role = 'Counsellor' AND is_active = 1 
+     WHERE unit_id = ? AND role = 'Counsellor' AND is_active = 1
+       AND COALESCE(round_robin_eligible, 1) = 1
      ORDER BY id ASC`,
     [unitId]
   );
@@ -81,6 +82,7 @@ export async function getEligibleCounsellorsForUnit(db, unitId) {
      FROM users 
      WHERE (unit_id = ? OR id = (SELECT head_user_id FROM units WHERE id = ? LIMIT 1))
        AND role = 'UnitHead' AND is_active = 1
+       AND COALESCE(round_robin_eligible, 1) = 1
      ORDER BY id ASC`,
     [unitId, unitId]
   );
@@ -500,30 +502,65 @@ export async function distributeSingleLead({
   if (!assignedCounsellor && unit && Boolean(unit.round_robin_enabled)) {
     const counsellors = await getEligibleCounsellorsForUnit(db, unit.id);
     if (counsellors.length > 0) {
-      // Find rotation index starting after unit.last_assigned_counsellor_id
-      let nextIndex = 0;
-      if (unit.last_assigned_counsellor_id) {
-        const lastIdx = counsellors.findIndex((c) => c.id === unit.last_assigned_counsellor_id);
-        if (lastIdx !== -1) {
-          nextIndex = (lastIdx + 1) % counsellors.length;
+      // Atomic MySQL advisory lock ensures concurrent leads strictly rotate across multiple counsellors
+      const lockName = `rr_unit_${unit.id}`;
+      let conn = null;
+      let picked = null;
+      try {
+        conn = await db.getConnection();
+        await conn.query("SELECT GET_LOCK(?, 5)", [lockName]);
+        const [freshUnitRows] = await conn.query(
+          "SELECT last_assigned_counsellor_id FROM units WHERE id = ? LIMIT 1",
+          [unit.id]
+        );
+        const lastId = freshUnitRows[0]?.last_assigned_counsellor_id ?? unit.last_assigned_counsellor_id;
+
+        let nextIndex = 0;
+        if (lastId) {
+          const lastIdx = counsellors.findIndex((c) => c.id === lastId);
+          if (lastIdx !== -1) {
+            nextIndex = (lastIdx + 1) % counsellors.length;
+          }
+        }
+
+        picked = counsellors[nextIndex];
+        await conn.query(
+          "UPDATE units SET last_assigned_counsellor_id = ? WHERE id = ?",
+          [picked.id, unit.id]
+        );
+      } catch (lockErr) {
+        console.warn("Round Robin lock fallback:", lockErr.message);
+        let nextIndex = 0;
+        if (unit.last_assigned_counsellor_id) {
+          const lastIdx = counsellors.findIndex((c) => c.id === unit.last_assigned_counsellor_id);
+          if (lastIdx !== -1) {
+            nextIndex = (lastIdx + 1) % counsellors.length;
+          }
+        }
+        picked = counsellors[nextIndex];
+        await db.query(
+          "UPDATE units SET last_assigned_counsellor_id = ? WHERE id = ?",
+          [picked.id, unit.id]
+        );
+      } finally {
+        if (conn) {
+          try {
+            await conn.query("SELECT RELEASE_LOCK(?)", [lockName]);
+          } catch {}
+          conn.release();
         }
       }
 
-      const picked = counsellors[nextIndex];
-      assignedCounsellor = picked.name;
-      assignedCounsellorId = picked.id;
+      if (picked) {
+        assignedCounsellor = picked.name;
+        assignedCounsellorId = picked.id;
 
-      // Update unit last assigned counsellor
-      await db.query(
-        "UPDATE units SET last_assigned_counsellor_id = ? WHERE id = ?",
-        [picked.id, unit.id]
-      );
-
-      assignmentEvent = {
-        date: now,
-        event: "Lead Assigned via Round Robin",
-        detail: `Sequentially assigned to ${assignedCounsellor} (${unit.name}) by ${actor}`,
-      };
+        assignmentEvent = {
+          date: now,
+          event: "Lead Assigned via Round Robin",
+          detail: `Sequentially assigned to ${assignedCounsellor} (${unit.name}) by ${actor}`,
+        };
+      }
     }
   }
 

@@ -200,8 +200,8 @@ export async function syncWhatsAppToLeadTimeline(db, leadId, entry) {
       source: "WhatsApp",
     });
     await db.query(
-      "UPDATE leads SET timeline = ?, last_activity = ? WHERE id = ?",
-      [JSON.stringify(timeline), new Date().toISOString(), leadId]
+      "UPDATE leads SET timeline = ? WHERE id = ?",
+      [JSON.stringify(timeline), leadId]
     );
   } catch (err) {
     console.warn("Could not sync WhatsApp event to lead timeline:", err.message);
@@ -398,4 +398,91 @@ export async function createMetaTemplate(
       errorMessage: err.message || "Failed to reach Meta Cloud API",
     };
   }
+}
+
+export function maskPhone(phone = "") {
+  const digits = normalizeWaPhone(phone);
+  if (!digits) return "";
+  if (digits.length <= 4) return `****${digits}`;
+  const last4 = digits.slice(-4);
+  const country = digits.length > 10 ? `+${digits.slice(0, digits.length - 10)} ` : "";
+  return `${country}••••••${last4}`;
+}
+
+/**
+ * Send a 6-digit login OTP via an approved Meta WhatsApp AUTHENTICATION template.
+ * Returns { ok, skipped, errorMessage } so callers can gracefully fall back to email OTP.
+ */
+export async function sendWhatsAppOtp({ db, toPhone, otp }) {
+  const normalizedPhone = normalizeWaPhone(toPhone);
+  if (!normalizedPhone || normalizedPhone.length < 10) {
+    return { ok: false, skipped: true, errorMessage: "No valid WhatsApp phone number on file." };
+  }
+
+  const account = await getActiveWhatsAppAccount(db);
+  if (!account?.phone_number_id || !account?.access_token) {
+    return { ok: false, skipped: true, errorMessage: "WhatsApp Cloud API is not configured." };
+  }
+
+  // Find an approved AUTHENTICATION template synced from Meta
+  const [tplRows] = await db.query(
+    `SELECT name, language, components_json
+     FROM whatsapp_templates
+     WHERE status = 'APPROVED' AND UPPER(category) = 'AUTHENTICATION'
+     ORDER BY (name = ?) DESC, id ASC
+     LIMIT 1`,
+    [process.env.WHATSAPP_OTP_TEMPLATE_NAME || "login_otp"]
+  );
+  const tpl = tplRows[0];
+  if (!tpl) {
+    return {
+      ok: false,
+      skipped: true,
+      errorMessage: "No approved WhatsApp AUTHENTICATION template found.",
+    };
+  }
+
+  let hasCopyCodeBtn = false;
+  try {
+    const comps = typeof tpl.components_json === "string"
+      ? JSON.parse(tpl.components_json || "[]")
+      : Array.isArray(tpl.components_json)
+        ? tpl.components_json
+        : [];
+    const btnComp = comps.find((c) => String(c?.type || "").toUpperCase() === "BUTTONS");
+    if (btnComp && Array.isArray(btnComp.buttons)) {
+      hasCopyCodeBtn = btnComp.buttons.some(
+        (b) => String(b?.type || "").toUpperCase() === "URL" || String(b?.type || "").toUpperCase() === "OTP"
+      );
+    }
+  } catch {}
+
+  const templateComponents = [
+    {
+      type: "body",
+      parameters: [{ type: "text", text: String(otp) }],
+    },
+  ];
+  if (hasCopyCodeBtn) {
+    templateComponents.push({
+      type: "button",
+      sub_type: "url",
+      index: "0",
+      parameters: [{ type: "text", text: String(otp) }],
+    });
+  }
+
+  const sendRes = await sendMetaWhatsAppMessage({
+    account,
+    toPhone: normalizedPhone,
+    type: "template",
+    templateName: tpl.name,
+    templateLanguage: tpl.language || "en_US",
+    templateComponents,
+  });
+
+  if (!sendRes.ok) {
+    return { ok: false, errorMessage: sendRes.errorMessage, errorCode: sendRes.errorCode };
+  }
+  return { ok: true, maskedPhone: maskPhone(normalizedPhone), templateName: tpl.name };
 }

@@ -35,7 +35,12 @@ export async function GET() {
            un.name,
            (SELECT GROUP_CONCAT(un2.name ORDER BY un2.name ASC SEPARATOR ', ') FROM units un2 WHERE un2.head_user_id = u.id AND un2.is_active = 1)
          ) AS unit_name,
-         u.role
+         u.role,
+         GREATEST(
+           COALESCE(un.allow_lead_revenue, 0),
+           COALESCE((SELECT MAX(un2.allow_lead_revenue) FROM units un2 WHERE un2.head_user_id = u.id AND un2.is_active = 1), 0)
+         ) AS unit_allow_lead_revenue,
+         COALESCE(u.performance_tracking, 0) AS performance_tracking
        FROM users u
        LEFT JOIN units un ON u.unit_id = un.id
        WHERE u.role IN ('Admin', 'UnitHead', 'Counsellor') AND u.is_active = 1

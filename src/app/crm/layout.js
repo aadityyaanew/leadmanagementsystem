@@ -21,6 +21,7 @@ import {
   Wallet,
   Trophy,
   MessageCircle,
+  Gauge,
 } from "lucide-react";
 import { ROLE_PERMISSIONS, getRoleLabel, getRoleBadgeClass } from "@/lib/auth";
 import { EmiCalculatorModal } from "@/components/common/EmiCalculatorModal";
@@ -95,6 +96,12 @@ export default function CRMLayout({ children }) {
     role === "Admin" || (role === "UnitHead" && Boolean(session?.can_access_payout));
   const canAccessWhatsApp =
     role === "Admin" || Boolean(session?.allow_whatsapp);
+  const canAccessAchievements =
+    role === "Admin" || Boolean(session?.allow_lead_revenue);
+  const canAccessPerformance =
+    role === "Admin" ||
+    role === "UnitHead" ||
+    (role === "Counsellor" && Boolean(session?.performance_tracking));
 
   // Navigation items with permission checks
   const navItems = [
@@ -127,7 +134,13 @@ export default function CRMLayout({ children }) {
       href: "/crm/achievements",
       label: "Achievements",
       icon: Trophy,
-      show: true,
+      show: canAccessAchievements,
+    },
+    {
+      href: "/crm/performance",
+      label: "Performance Calculator",
+      icon: Gauge,
+      show: canAccessPerformance,
     },
     {
       href: "/crm/whatsapp",

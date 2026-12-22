@@ -64,7 +64,11 @@ export function LoginScreen({ onLogin }) {
         setOtp("");
         setStep("otp");
         setResendCooldown(30);
-        setInfoMessage(`A 6-digit OTP has been sent to ${data.maskedEmail || "your email"}.`);
+        const destLabel =
+          data.channel === "whatsapp"
+            ? `WhatsApp (${data.maskedPhone || data.maskedEmail || "your registered number"})`
+            : data.maskedEmail || "your email";
+        setInfoMessage(`A 6-digit OTP has been sent to ${destLabel}.`);
       } else if (data.success) {
         onLogin(data.roleKey, data.user);
       } else {
@@ -126,7 +130,11 @@ export function LoginScreen({ onLogin }) {
       if (data.success) {
         setOtp("");
         setResendCooldown(30);
-        setInfoMessage(`A fresh OTP has been sent to ${data.maskedEmail || maskedEmail}.`);
+        const destLabel =
+          data.channel === "whatsapp"
+            ? `WhatsApp (${data.maskedPhone || data.maskedEmail || maskedEmail})`
+            : data.maskedEmail || maskedEmail;
+        setInfoMessage(`A fresh OTP has been sent to ${destLabel}.`);
       } else {
         setError(data.error || "Failed to resend OTP.");
       }

@@ -13,7 +13,7 @@ import { useToast } from "@/components/ui/Toast";
 
 const EMPTY_FORM = {
   name: "", email: "", employee_id: "", password: "",
-  role: "Counsellor", phone: "", unit_id: "", mask_contact: 0, can_access_payout: 0,
+  role: "Counsellor", phone: "", unit_id: "", mask_contact: 0, can_access_payout: 0, performance_tracking: 0, round_robin_eligible: 1,
 };
 
 export default function AdminUsersPage() {
@@ -181,6 +181,16 @@ export default function AdminUsersPage() {
                       Masked
                     </span>
                   )}
+                  {(u.role === "Counsellor" || u.role === "UnitHead") && Boolean(u.performance_tracking) && (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      Perf Tracking
+                    </span>
+                  )}
+                  {(u.role === "Counsellor" || u.role === "UnitHead") && u.round_robin_eligible !== undefined && Number(u.round_robin_eligible) === 0 && (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                      RR Off
+                    </span>
+                  )}
                   {u.role === "UnitHead" && Boolean(u.can_access_payout) && (
                     <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[#FDF2F2] text-[#8B1E1E] border border-rose-200">
                       Payout
@@ -265,6 +275,22 @@ export default function AdminUsersPage() {
                     className="h-4 w-4 rounded border-slate-300 text-[#8B1E1E] focus:ring-[#8B1E1E]"
                   />
                 </label>
+                <label className="flex items-center justify-between gap-3 p-3 rounded-xl border border-emerald-200 bg-emerald-50/50 cursor-pointer mt-2.5">
+                  <div>
+                    <div className="text-xs font-semibold text-emerald-900">
+                      Performance Tracking (ON/OFF)
+                    </div>
+                    <div className="text-[11px] text-emerald-700">
+                      Enables Performance Calculator menu and includes this counsellor in unit-wise target calculations
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(form.performance_tracking)}
+                    onChange={(e) => setForm(p => ({ ...p, performance_tracking: e.target.checked ? 1 : 0 }))}
+                    className="h-4 w-4 rounded border-emerald-300 text-emerald-600 focus:ring-emerald-600"
+                  />
+                </label>
               </div>
             )}
             {form.role === "UnitHead" && (
@@ -283,6 +309,42 @@ export default function AdminUsersPage() {
                     checked={Boolean(form.can_access_payout)}
                     onChange={(e) => setForm(p => ({ ...p, can_access_payout: e.target.checked ? 1 : 0 }))}
                     className="h-4 w-4 rounded border-slate-300 text-[#8B1E1E] focus:ring-[#8B1E1E]"
+                  />
+                </label>
+                <label className="flex items-center justify-between gap-3 p-3 rounded-xl border border-emerald-200 bg-emerald-50/50 cursor-pointer mt-2.5">
+                  <div>
+                    <div className="text-xs font-semibold text-emerald-900">
+                      Performance Tracking (ON/OFF)
+                    </div>
+                    <div className="text-[11px] text-emerald-700">
+                      Includes this Unit Head in unit-wise target &amp; performance calculations
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(form.performance_tracking)}
+                    onChange={(e) => setForm(p => ({ ...p, performance_tracking: e.target.checked ? 1 : 0 }))}
+                    className="h-4 w-4 rounded border-emerald-300 text-emerald-600 focus:ring-emerald-600"
+                  />
+                </label>
+              </div>
+            )}
+            {(form.role === "Counsellor" || form.role === "UnitHead") && (
+              <div className="sm:col-span-2 pt-1">
+                <label className="flex items-center justify-between gap-3 p-3 rounded-xl border border-amber-200 bg-amber-50/50 cursor-pointer">
+                  <div>
+                    <div className="text-xs font-semibold text-amber-900">
+                      Receive Round Robin Leads
+                    </div>
+                    <div className="text-[11px] text-amber-700">
+                      When OFF, this {form.role === "UnitHead" ? "Unit Head" : "Counsellor"} is skipped during automatic Round Robin lead distribution
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={form.round_robin_eligible === undefined ? true : Boolean(Number(form.round_robin_eligible))}
+                    onChange={(e) => setForm(p => ({ ...p, round_robin_eligible: e.target.checked ? 1 : 0 }))}
+                    className="h-4 w-4 rounded border-amber-300 text-amber-600 focus:ring-amber-600"
                   />
                 </label>
               </div>

@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { NextResponse } from "next/server";
 import { getDbPool, initDatabase } from "@/lib/db";
 import { maskEmail, sendOtpEmail } from "@/lib/mailer";
+import { sendWhatsAppOtp } from "@/lib/whatsapp";
 
 const OTP_EXPIRY_MINUTES = 10;
 const RESEND_COOLDOWN_SECONDS = 30;
@@ -22,7 +23,7 @@ export async function POST(request) {
     }
 
     const [rows] = await db.query(
-      `SELECT o.*, u.name, u.email, u.role, u.unit_id, u.is_active,
+      `SELECT o.*, u.name, u.email, u.phone, u.role, u.unit_id, u.is_active,
               un.name AS unit_name, un.is_active AS unit_is_active
        FROM login_otps o
        JOIN users u ON o.user_id = u.id
@@ -40,9 +41,11 @@ export async function POST(request) {
     }
 
     const record = rows[0];
-    if (!Number(record.is_active) || !record.email) {
+    const hasEmail = Boolean(record.email && String(record.email).includes("@"));
+    const hasPhone = Boolean(record.phone && String(record.phone).replace(/\D/g, "").length >= 10);
+    if (!Number(record.is_active) || (!hasEmail && !hasPhone)) {
       return NextResponse.json(
-        { success: false, error: "Your account is inactive or missing an email address." },
+        { success: false, error: "Your account is inactive or missing an email/phone number." },
         { status: 403 }
       );
     }
@@ -77,16 +80,37 @@ export async function POST(request) {
       [otpHash, expiresAt, record.id]
     );
 
-    await sendOtpEmail({
-      to: record.email,
-      name: record.name,
-      otp,
-      expiresMinutes: OTP_EXPIRY_MINUTES,
-    });
+    let channel = "email";
+    let maskedDestination = hasEmail ? maskEmail(record.email) : "";
+
+    if (hasPhone) {
+      const waRes = await sendWhatsAppOtp({ db, toPhone: record.phone, otp });
+      if (waRes.ok) {
+        channel = "whatsapp";
+        maskedDestination = waRes.maskedPhone;
+      }
+    }
+
+    if (channel !== "whatsapp") {
+      if (!hasEmail) {
+        return NextResponse.json(
+          { success: false, error: "Failed to resend WhatsApp OTP and no email address is registered." },
+          { status: 500 }
+        );
+      }
+      await sendOtpEmail({
+        to: record.email,
+        name: record.name,
+        otp,
+        expiresMinutes: OTP_EXPIRY_MINUTES,
+      });
+    }
 
     return NextResponse.json({
       success: true,
-      maskedEmail: maskEmail(record.email),
+      channel,
+      maskedEmail: maskedDestination,
+      maskedPhone: channel === "whatsapp" ? maskedDestination : null,
       expiresInMinutes: OTP_EXPIRY_MINUTES,
     });
   } catch (error) {
