@@ -66,22 +66,32 @@ export async function PUT(request) {
     const body = await request.json();
     const { name, email, password, phone } = body;
 
+    // Fetch live role from DB to enforce that only Admin can edit profile identity fields
+    const [roleRows] = await db.query(
+      "SELECT role FROM users WHERE id = ? LIMIT 1",
+      [session.id]
+    );
+    const liveRole = roleRows[0]?.role || session.role;
+    const isAdmin = liveRole === "Admin";
+
     const updates = [];
     const values = [];
 
-    if (name !== undefined && String(name).trim()) {
-      updates.push("name = ?");
-      values.push(String(name).trim());
-    }
+    if (isAdmin) {
+      if (name !== undefined && String(name).trim()) {
+        updates.push("name = ?");
+        values.push(String(name).trim());
+      }
 
-    if (email !== undefined && String(email).trim()) {
-      updates.push("email = ?");
-      values.push(String(email).trim());
-    }
+      if (email !== undefined && String(email).trim()) {
+        updates.push("email = ?");
+        values.push(String(email).trim());
+      }
 
-    if (phone !== undefined) {
-      updates.push("phone = ?");
-      values.push(phone ? String(phone).trim() : null);
+      if (phone !== undefined) {
+        updates.push("phone = ?");
+        values.push(phone ? String(phone).trim() : null);
+      }
     }
 
     if (password !== undefined && String(password).trim()) {
@@ -98,7 +108,12 @@ export async function PUT(request) {
 
     if (updates.length === 0) {
       return NextResponse.json(
-        { success: false, error: "No fields provided to update" },
+        {
+          success: false,
+          error: isAdmin
+            ? "No fields provided to update"
+            : "Only password changes are allowed for Counsellors and Unit Heads. Contact Admin to update your name, email, or phone.",
+        },
         { status: 400 }
       );
     }

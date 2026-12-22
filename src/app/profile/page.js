@@ -60,9 +60,19 @@ export default function ProfilePage() {
       });
   }, []);
 
+  const isAdmin = user?.role === "Admin";
+
   const handleSave = async (e) => {
     e.preventDefault();
     setToast(null);
+
+    if (!isAdmin && !form.newPassword) {
+      setToast({
+        type: "error",
+        msg: "Enter a new password to update. Contact Admin to change your name, email, or phone.",
+      });
+      return;
+    }
 
     if (form.newPassword) {
       if (form.newPassword.length < 4) {
@@ -78,24 +88,30 @@ export default function ProfilePage() {
     setSaving(true);
 
     try {
+      const payload = isAdmin
+        ? {
+            name: form.name,
+            email: form.email,
+            phone: form.phone,
+            ...(form.newPassword ? { password: form.newPassword } : {}),
+          }
+        : { password: form.newPassword };
+
       const res = await fetch("/api/auth/profile", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: form.name,
-          email: form.email,
-          phone: form.phone,
-          ...(form.newPassword ? { password: form.newPassword } : {}),
-        }),
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
 
       if (data.success) {
         setToast({
           type: "success",
-          msg: form.newPassword
-            ? "Profile and password updated successfully!"
-            : "Profile information updated successfully!",
+          msg: isAdmin
+            ? form.newPassword
+              ? "Profile and password updated successfully!"
+              : "Profile information updated successfully!"
+            : "Password updated successfully!",
         });
         setForm((p) => ({ ...p, newPassword: "", confirmPassword: "" }));
         if (data.user) {
@@ -206,6 +222,12 @@ export default function ProfilePage() {
           )}
 
           <form onSubmit={handleSave} className="space-y-5">
+            {!isAdmin && (
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800">
+                Your name, email, and phone number can only be updated by an Administrator. You can change your password below.
+              </div>
+            )}
+
             {/* Full Name */}
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
@@ -213,8 +235,14 @@ export default function ProfilePage() {
               </label>
               <input
                 type="text"
-                required
-                className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#8B1E1E]/30 focus:border-[#8B1E1E] transition-all text-sm"
+                required={isAdmin}
+                readOnly={!isAdmin}
+                disabled={!isAdmin}
+                className={`w-full px-4 py-2.5 rounded-xl border border-slate-200 transition-all text-sm ${
+                  isAdmin
+                    ? "focus:outline-none focus:ring-2 focus:ring-[#8B1E1E]/30 focus:border-[#8B1E1E]"
+                    : "bg-slate-100 text-slate-500 cursor-not-allowed"
+                }`}
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
               />
@@ -227,7 +255,13 @@ export default function ProfilePage() {
               </label>
               <input
                 type="email"
-                className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#8B1E1E]/30 focus:border-[#8B1E1E] transition-all text-sm"
+                readOnly={!isAdmin}
+                disabled={!isAdmin}
+                className={`w-full px-4 py-2.5 rounded-xl border border-slate-200 transition-all text-sm ${
+                  isAdmin
+                    ? "focus:outline-none focus:ring-2 focus:ring-[#8B1E1E]/30 focus:border-[#8B1E1E]"
+                    : "bg-slate-100 text-slate-500 cursor-not-allowed"
+                }`}
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
                 placeholder="user@example.com"
@@ -241,7 +275,13 @@ export default function ProfilePage() {
               </label>
               <input
                 type="tel"
-                className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#8B1E1E]/30 focus:border-[#8B1E1E] transition-all text-sm"
+                readOnly={!isAdmin}
+                disabled={!isAdmin}
+                className={`w-full px-4 py-2.5 rounded-xl border border-slate-200 transition-all text-sm ${
+                  isAdmin
+                    ? "focus:outline-none focus:ring-2 focus:ring-[#8B1E1E]/30 focus:border-[#8B1E1E]"
+                    : "bg-slate-100 text-slate-500 cursor-not-allowed"
+                }`}
                 value={form.phone}
                 onChange={(e) => setForm({ ...form, phone: e.target.value })}
                 placeholder="+91 98765 43210"
