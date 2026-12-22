@@ -340,3 +340,62 @@ export async function syncMetaTemplates(db, account) {
   }
   return { synced, total: templates.length };
 }
+
+/**
+ * Create & submit a new message template directly to Meta WABA for approval.
+ */
+export async function createMetaTemplate(
+  account,
+  { name, language = "en_US", category = "UTILITY", bodyText = "" }
+) {
+  if (!account?.waba_id || !account?.access_token) {
+    return {
+      ok: false,
+      errorMessage: "WABA ID and Access Token are required to submit templates to Meta.",
+    };
+  }
+
+  const components = [
+    {
+      type: "BODY",
+      text: bodyText,
+    },
+  ];
+
+  const url = `https://graph.facebook.com/${META_GRAPH_VERSION}/${account.waba_id}/message_templates`;
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${account.access_token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        name,
+        language,
+        category,
+        components,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.error) {
+      const msg =
+        data?.error?.error_user_msg ||
+        data?.error?.message ||
+        `Meta template submission failed (HTTP ${res.status})`;
+      return { ok: false, errorMessage: msg, raw: data };
+    }
+    return {
+      ok: true,
+      metaTemplateId: data.id || null,
+      status: String(data.status || "PENDING").toUpperCase(),
+      category: String(data.category || category).toUpperCase(),
+      components,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      errorMessage: err.message || "Failed to reach Meta Cloud API",
+    };
+  }
+}

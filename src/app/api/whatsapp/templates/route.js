@@ -5,6 +5,7 @@ import {
   getWhatsAppAccessScope,
   getActiveWhatsAppAccount,
   syncMetaTemplates,
+  createMetaTemplate,
 } from "@/lib/whatsapp";
 
 export const dynamic = "force-dynamic";
@@ -54,23 +55,54 @@ export async function POST(request) {
     const name = String(body.name || "").trim().toLowerCase().replace(/[^a-z0-9_]/g, "_");
     const language = String(body.language || "en_US").trim();
     const category = String(body.category || "UTILITY").toUpperCase();
-    const status = String(body.status || "APPROVED").toUpperCase();
     const bodyText = String(body.body_text || "").trim();
 
     if (!name || !bodyText) {
       return NextResponse.json({ success: false, error: "Template name and body text are required" }, { status: 400 });
     }
 
+    const account = await getActiveWhatsAppAccount(db);
+    const metaRes = await createMetaTemplate(account, {
+      name,
+      language,
+      category,
+      bodyText,
+    });
+    if (!metaRes.ok) {
+      return NextResponse.json(
+        { success: false, error: metaRes.errorMessage },
+        { status: 400 }
+      );
+    }
+
     await db.query(
-      `INSERT INTO whatsapp_templates (name, language, category, status, body_text)
-       VALUES (?, ?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE category = VALUES(category), status = VALUES(status), body_text = VALUES(body_text)`,
-      [name, language, category, status, bodyText]
+      `INSERT INTO whatsapp_templates (meta_template_id, name, language, category, status, components_json, body_text)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         meta_template_id = VALUES(meta_template_id),
+         category = VALUES(category),
+         status = VALUES(status),
+         components_json = VALUES(components_json),
+         body_text = VALUES(body_text)`,
+      [
+        metaRes.metaTemplateId,
+        name,
+        language,
+        metaRes.category,
+        metaRes.status,
+        JSON.stringify(metaRes.components),
+        bodyText,
+      ]
     );
     const [templates] = await db.query(
       "SELECT * FROM whatsapp_templates ORDER BY status = 'APPROVED' DESC, name ASC"
     );
-    return NextResponse.json({ success: true, templates });
+    return NextResponse.json({
+      success: true,
+      metaStatus: metaRes.status,
+      metaTemplateId: metaRes.metaTemplateId,
+      templates,
+    });
   } catch (error) {
     console.error("POST /api/whatsapp/templates error:", error);
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });

@@ -20,6 +20,7 @@ export function WhatsAppSettingsView() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [creatingTpl, setCreatingTpl] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
 
   const [form, setForm] = useState({
@@ -120,6 +121,7 @@ export function WhatsAppSettingsView() {
 
   const handleAddTemplate = async (e) => {
     e.preventDefault();
+    setCreatingTpl(true);
     try {
       const res = await fetch("/api/whatsapp/templates", {
         method: "POST",
@@ -127,12 +129,18 @@ export function WhatsAppSettingsView() {
         body: JSON.stringify(tplForm),
       });
       const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.error || "Failed to save template");
+      if (!res.ok || !data.success) throw new Error(data.error || "Failed to submit template to Meta");
       setTemplates(data.templates || []);
       setTplForm({ name: "", language: "en_US", category: "UTILITY", body_text: "" });
-      addToast({ title: "Template Added", description: "Template saved for CRM chat selector.", type: "success" });
+      addToast({
+        title: "Submitted to Meta",
+        description: `Template saved with status "${data.metaStatus || "PENDING"}". Click "Sync from Meta" once approved.`,
+        type: "success",
+      });
     } catch (err) {
-      addToast({ title: "Error", description: err.message, type: "error" });
+      addToast({ title: "Meta Submission Error", description: err.message, type: "error" });
+    } finally {
+      setCreatingTpl(false);
     }
   };
 
@@ -341,9 +349,10 @@ export function WhatsAppSettingsView() {
           />
           <button
             type="submit"
-            className="inline-flex items-center justify-center gap-1 h-9 px-3 rounded-lg bg-[#8B1E1E] text-white font-semibold hover:bg-[#6d1414] cursor-pointer sm:col-span-6"
+            disabled={creatingTpl}
+            className="inline-flex items-center justify-center gap-1 h-9 px-3 rounded-lg bg-[#8B1E1E] text-white font-semibold hover:bg-[#6d1414] disabled:opacity-60 cursor-pointer sm:col-span-6"
           >
-            <Plus className="h-3.5 w-3.5" /> Register Template Entry
+            <Plus className="h-3.5 w-3.5" /> {creatingTpl ? "Submitting to Meta..." : "Create & Submit Template to Meta"}
           </button>
         </form>
 
@@ -358,7 +367,17 @@ export function WhatsAppSettingsView() {
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-bold font-mono text-slate-900">{t.name}</span>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                        t.status === "APPROVED"
+                          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                          : t.status === "PENDING"
+                            ? "bg-amber-50 text-amber-700 border-amber-200"
+                            : t.status === "REJECTED"
+                              ? "bg-red-50 text-red-700 border-red-200"
+                              : "bg-slate-100 text-slate-600 border-slate-200"
+                      }`}
+                    >
                       {t.status}
                     </span>
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600">
