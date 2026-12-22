@@ -166,6 +166,7 @@ export async function initDatabase() {
       "CompareDegree Portal",
       "Online Manipal Website",
       "meta ads",
+      "WhatsApp",
     ];
     for (const s of coreIntegrationSources) {
       await db.query("INSERT IGNORE INTO sources (name) VALUES (?)", [s]);

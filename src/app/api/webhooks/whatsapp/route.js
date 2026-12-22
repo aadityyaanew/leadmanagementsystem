@@ -7,6 +7,7 @@ import {
   syncWhatsAppToLeadTimeline,
   logWhatsAppAudit,
 } from "@/lib/whatsapp";
+import { distributeSingleLead } from "@/lib/leadDistribution";
 
 export const dynamic = "force-dynamic";
 
@@ -205,7 +206,54 @@ export async function POST(request) {
           );
 
           const isAmbiguous = matchedLeads.length > 1 ? 1 : 0;
-          const primaryLead = matchedLeads[0] || null;
+          let primaryLead = matchedLeads[0] || null;
+
+          // Auto-create a new CRM lead for unique WhatsApp numbers (respects Admin setting)
+          const autoCreateEnabled =
+            account?.auto_create_lead === undefined || account?.auto_create_lead === null
+              ? true
+              : Boolean(Number(account.auto_create_lead));
+
+          if (!primaryLead && autoCreateEnabled) {
+            try {
+              await db.query(
+                "INSERT IGNORE INTO sources (name, is_active) VALUES ('WhatsApp', 1)"
+              );
+              const distResult = await distributeSingleLead({
+                db,
+                leadData: {
+                  name: profileName || `WhatsApp ${phone.slice(-4)}`,
+                  mobile: `+${phone}`,
+                  source: "WhatsApp",
+                  status: "New Lead",
+                  punchDate: new Date().toISOString(),
+                  notes: bodyText
+                    ? [
+                        {
+                          text: `First WhatsApp message: ${bodyText.slice(0, 500)}`,
+                          date: new Date().toISOString(),
+                          author: "WhatsApp Cloud API",
+                        },
+                      ]
+                    : [],
+                },
+                actor: "WhatsApp Webhook",
+              });
+              if (distResult?.lead?.id) {
+                primaryLead = {
+                  id: distResult.lead.id,
+                  name: distResult.lead.name,
+                  mobile: distResult.lead.mobile,
+                  counsellor: distResult.lead.counsellor || null,
+                  counsellor_id: distResult.lead.counsellor_id || null,
+                  unit_id: distResult.lead.unit_id || null,
+                  center: distResult.lead.center || null,
+                };
+              }
+            } catch (createErr) {
+              console.warn("WhatsApp auto-create lead warning:", createErr.message);
+            }
+          }
 
           // Find or create conversation (never duplicate)
           const [existingConvs] = await db.query(
@@ -258,6 +306,11 @@ export async function POST(request) {
               `UPDATE whatsapp_conversations
                SET status = IF(status = 'closed', 'open', status),
                    unread_count = unread_count + 1,
+                   lead_id = COALESCE(lead_id, ?),
+                   assigned_counsellor_id = COALESCE(assigned_counsellor_id, ?),
+                   assigned_counsellor_name = COALESCE(assigned_counsellor_name, ?),
+                   unit_id = COALESCE(unit_id, ?),
+                   unit_name = COALESCE(unit_name, ?),
                    last_message_preview = ?,
                    last_message_direction = 'inbound',
                    last_message_at = NOW(),
@@ -265,7 +318,17 @@ export async function POST(request) {
                    window_expires_at = ?,
                    ambiguous_match = GREATEST(ambiguous_match, ?)
                WHERE id = ?`,
-              [bodyText.slice(0, 300), windowExpires, isAmbiguous, conversation.id]
+              [
+                primaryLead?.id || null,
+                primaryLead?.counsellor_id || null,
+                primaryLead?.counsellor || null,
+                primaryLead?.unit_id || null,
+                primaryLead?.center || null,
+                bodyText.slice(0, 300),
+                windowExpires,
+                isAmbiguous,
+                conversation.id,
+              ]
             );
           }
 
