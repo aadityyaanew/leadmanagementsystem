@@ -31,6 +31,7 @@ import { ReferralsTab } from "./ReferralsTab";
 import { LeadEmailTab } from "./LeadEmailTab";
 import { LeadRevenueTab } from "./LeadRevenueTab";
 import { LeadWhatsAppChatTab } from "../whatsapp/LeadWhatsAppChatTab";
+import { LeadSalesPitchTab } from "./LeadSalesPitchTab";
 import { TransferLeadModal } from "./TransferLeadModal";
 import { DesktopLeadDetailView } from "./DesktopLeadDetailView";
 
@@ -93,6 +94,11 @@ export function LeadDetailsSheet({
     userRoleKey === "ADMIN" ||
     session?.role === "Admin" ||
     Boolean(session?.allow_whatsapp);
+  const canUseSalesPitchTab =
+    currentRoleKey === "ADMIN" ||
+    userRoleKey === "ADMIN" ||
+    session?.role === "Admin" ||
+    Boolean(session?.allow_sales_pitch);
   const [lockedLeadIds, setLockedLeadIds] = useState({});
   const isRevenueLocked =
     Number(lead?.revenue_locked) === 1 || Boolean(lockedLeadIds[lead?.id]);
@@ -512,6 +518,19 @@ export function LeadDetailsSheet({
             )}
           >
             WhatsApp Chat
+          </button>
+        )}
+        {canUseSalesPitchTab && (
+          <button
+            onClick={() => setActiveTab("sales_pitch")}
+            className={cn(
+              "py-2.5 px-3 border-b-2 font-semibold transition-colors whitespace-nowrap shrink-0",
+              activeTab === "sales_pitch"
+                ? "border-[#8B1E1E] text-[#8B1E1E]"
+                : "border-transparent text-slate-500 hover:text-slate-900"
+            )}
+          >
+            Sales Pitch
           </button>
         )}
 
@@ -1378,6 +1397,11 @@ export function LeadDetailsSheet({
         {/* WHATSAPP CHAT TAB */}
         {canUseWhatsAppTab && activeTab === "whatsapp" && (
           <LeadWhatsAppChatTab key={lead.id} lead={lead} />
+        )}
+
+        {/* AI SALES PITCH TAB */}
+        {canUseSalesPitchTab && activeTab === "sales_pitch" && (
+          <LeadSalesPitchTab key={lead.id} lead={lead} />
         )}
 
         {/* EMI CALCULATOR TAB */}

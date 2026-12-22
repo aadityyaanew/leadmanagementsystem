@@ -19,6 +19,7 @@ const EMPTY_FORM = {
   allow_lead_email: 0,
   allow_lead_revenue: 0,
   allow_whatsapp: 0,
+  allow_sales_pitch: 0,
   whatsapp_unit_head_monitoring: 0,
   allowed_sources: [],
 };
@@ -197,6 +198,19 @@ export default function AdminUnitsPage() {
                   </span>
                 </div>
 
+                <div className="flex items-center justify-between text-xs px-3 py-1.5 bg-slate-50 rounded-xl border border-slate-100">
+                  <span className="text-slate-500 font-medium">AI Sales Pitch Tab</span>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                      Number(u.allow_sales_pitch) === 1
+                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                        : "bg-slate-100 text-slate-500 border-slate-200"
+                    }`}
+                  >
+                    {Number(u.allow_sales_pitch) === 1 ? "Enabled" : "Disabled"}
+                  </span>
+                </div>
+
                 {Array.isArray(u.allowed_sources) && u.allowed_sources.length > 0 && (
                   <div className="px-3 py-2 bg-rose-50/40 rounded-xl border border-rose-100">
                     <div className="text-[10px] font-semibold text-[#8B1E1E] uppercase tracking-wide mb-1">
@@ -352,12 +366,26 @@ export default function AdminUnitsPage() {
                   />
                   <span className="text-xs text-slate-800">
                     <strong className="block">Unit Head Monitoring</strong>
-                    <span className="text-[11px] text-slate-500">
-                      Allows this unit&apos;s Unit Head to view, monitor, and transfer counsellor WhatsApp conversations in this unit.
-                    </span>
+                  <span className="text-[11px] text-slate-500">
+                    Allows this unit&apos;s Unit Head to view, monitor, and transfer counsellor WhatsApp conversations in this unit.
                   </span>
+                </span>
                 </label>
               )}
+              <label className="flex items-start gap-2.5 p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.allow_sales_pitch === 1 || form.allow_sales_pitch === true || form.allow_sales_pitch === "1"}
+                  onChange={(e) => setForm(p => ({ ...p, allow_sales_pitch: e.target.checked ? 1 : 0 }))}
+                  className="mt-0.5 accent-[#8B1E1E]"
+                />
+                <span className="text-xs text-slate-800">
+                  <strong className="block">Allow AI Sales Pitch Tab</strong>
+                  <span className="text-[11px] text-slate-500">
+                    Allows counsellors in this unit to generate personalized AI sales pitches inside Lead Details.
+                  </span>
+                </span>
+              </label>
             </div>
           </FormField>
           <FormField label="Permitted Lead Sources (Round Robin)">

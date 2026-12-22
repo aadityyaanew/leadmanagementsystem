@@ -36,6 +36,10 @@ export async function GET() {
                   COALESCE((SELECT MAX(un2.allow_whatsapp) FROM units un2 WHERE un2.head_user_id = u.id AND un2.is_active = 1), 0)
                 ) AS unit_allow_whatsapp,
                 GREATEST(
+                  COALESCE(un.allow_sales_pitch, 0),
+                  COALESCE((SELECT MAX(un2.allow_sales_pitch) FROM units un2 WHERE un2.head_user_id = u.id AND un2.is_active = 1), 0)
+                ) AS unit_allow_sales_pitch,
+                GREATEST(
                   COALESCE(un.whatsapp_unit_head_monitoring, 0),
                   COALESCE((SELECT MAX(un2.whatsapp_unit_head_monitoring) FROM units un2 WHERE un2.head_user_id = u.id AND un2.is_active = 1), 0)
                 ) AS unit_wa_monitoring
@@ -88,6 +92,9 @@ export async function GET() {
         ),
         allow_whatsapp: Boolean(
           user.role === "Admin" || Number(user.unit_allow_whatsapp) === 1
+        ),
+        allow_sales_pitch: Boolean(
+          user.role === "Admin" || Number(user.unit_allow_sales_pitch) === 1
         ),
         whatsapp_unit_head_monitoring: Boolean(
           user.role === "Admin" ||

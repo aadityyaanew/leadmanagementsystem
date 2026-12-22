@@ -313,6 +313,7 @@ export async function initDatabase() {
         "ALTER TABLE units ADD COLUMN allow_lead_email TINYINT(1) DEFAULT 0",
         "ALTER TABLE units ADD COLUMN allow_lead_revenue TINYINT(1) DEFAULT 0",
         "ALTER TABLE units ADD COLUMN allow_whatsapp TINYINT(1) DEFAULT 0",
+        "ALTER TABLE units ADD COLUMN allow_sales_pitch TINYINT(1) DEFAULT 0",
         "ALTER TABLE units ADD COLUMN whatsapp_unit_head_monitoring TINYINT(1) DEFAULT 0",
       ]) {
         try {
@@ -379,6 +380,33 @@ export async function initDatabase() {
           updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
           UNIQUE KEY uniq_counsellor_month (counsellor_id, period_month),
           INDEX idx_target_month (period_month)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+      `);
+
+      // ─── Unit-Wise Notifications (Admin Push → Everyone Receives) ──────────
+      await db.query(`
+        CREATE TABLE IF NOT EXISTS notifications (
+          id INT AUTO_INCREMENT PRIMARY KEY,
+          title VARCHAR(255) NOT NULL,
+          message TEXT NOT NULL,
+          priority VARCHAR(32) NOT NULL DEFAULT 'info',
+          target_type VARCHAR(16) NOT NULL DEFAULT 'all',
+          target_unit_ids TEXT DEFAULT NULL,
+          target_user_ids TEXT DEFAULT NULL,
+          created_by_id INT DEFAULT NULL,
+          created_by_name VARCHAR(255) DEFAULT NULL,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          INDEX idx_notif_created (created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+      `);
+
+      await db.query(`
+        CREATE TABLE IF NOT EXISTS notification_reads (
+          notification_id INT NOT NULL,
+          user_id INT NOT NULL,
+          read_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY (notification_id, user_id),
+          INDEX idx_nr_user (user_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
       `);
 

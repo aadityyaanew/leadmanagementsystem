@@ -22,6 +22,7 @@ import {
   MessageCircle,
   Gauge,
   Globe,
+  Bell,
 } from "lucide-react";
 import { ROLE_PERMISSIONS, getRoleLabel, getRoleBadgeClass } from "@/lib/auth";
 import { EmiCalculatorModal } from "@/components/common/EmiCalculatorModal";
@@ -152,6 +153,12 @@ export default function CRMLayout({ children }) {
       href: "/crm/aps",
       label: "APS Portal",
       icon: Globe,
+      show: true,
+    },
+    {
+      href: "/crm/notifications",
+      label: "Notifications",
+      icon: Bell,
       show: true,
     },
     {

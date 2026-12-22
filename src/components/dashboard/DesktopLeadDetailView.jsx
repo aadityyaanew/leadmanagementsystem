@@ -36,6 +36,7 @@ import { ReferralsTab } from "./ReferralsTab";
 import { LeadEmailTab } from "./LeadEmailTab";
 import { LeadRevenueTab } from "./LeadRevenueTab";
 import { LeadWhatsAppChatTab } from "../whatsapp/LeadWhatsAppChatTab";
+import { LeadSalesPitchTab } from "./LeadSalesPitchTab";
 import { TransferLeadModal } from "./TransferLeadModal";
 import {
   LEAD_STATUSES,
@@ -135,6 +136,11 @@ export function DesktopLeadDetailView({
     userRoleKey === "ADMIN" ||
     session?.role === "Admin" ||
     Boolean(session?.allow_whatsapp);
+  const canUseSalesPitchTab =
+    currentRoleKey === "ADMIN" ||
+    userRoleKey === "ADMIN" ||
+    session?.role === "Admin" ||
+    Boolean(session?.allow_sales_pitch);
   const [lockedLeadIds, setLockedLeadIds] = useState({});
   const [transferModalOpen, setTransferModalOpen] = useState(false);
   const isRevenueLocked =
@@ -494,30 +500,6 @@ export function DesktopLeadDetailView({
             </div>
           </div>
 
-          {/* Metric Tiles */}
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="bg-white rounded-xl border border-slate-200 p-3 shadow-xs">
-              <div className="text-sm font-bold text-slate-900">
-                {lead.duplicateCount || 0}
-              </div>
-              <div className="text-[11px] text-slate-500 mt-0.5">Recaptured</div>
-            </div>
-            <div className="bg-white rounded-xl border border-slate-200 p-3 shadow-xs">
-              <div className="text-xs font-bold text-slate-900 font-mono truncate">
-                {lead.id}
-              </div>
-              <div className="text-[11px] text-slate-500 mt-0.5">Lead Number</div>
-            </div>
-          </div>
-
-          {/* Source Card */}
-          <div className="bg-white rounded-xl border border-slate-200 p-3.5 shadow-xs">
-            <div className="text-xs font-semibold text-slate-800 truncate">
-              {lead.source || "Direct Entry"}
-            </div>
-            <div className="text-[11px] text-slate-500 mt-0.5">Lead Source</div>
-          </div>
-
           {/* Collapsible Lead Properties */}
           <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
             <div className="px-4 py-3 flex items-center justify-between text-xs font-bold text-slate-800 hover:bg-slate-50">
@@ -545,6 +527,54 @@ export function DesktopLeadDetailView({
 
             {propertiesOpen && (
               <div className="px-4 pb-4 space-y-3 border-t border-slate-100 pt-3 text-xs">
+                <div>
+                  <label className="block text-[11px] text-slate-500 mb-1">Course</label>
+                  <select
+                    value={lead.course || ""}
+                    onChange={(e) =>
+                      onAcademicChange?.(lead.id, {
+                        college: lead.college || "",
+                        course: e.target.value,
+                      })
+                    }
+                    className="w-full h-8 px-2 rounded-md border border-slate-200 text-xs bg-white outline-none focus:border-[#8B1E1E]"
+                  >
+                    <option value="">Not specified</option>
+                    {lead.course && !courseOptions.includes(lead.course) && (
+                      <option value={lead.course}>{lead.course}</option>
+                    )}
+                    {courseOptions.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] text-slate-500 mb-1">College</label>
+                  <select
+                    value={lead.college || ""}
+                    onChange={(e) =>
+                      onAcademicChange?.(lead.id, {
+                        college: e.target.value,
+                        course: lead.course || "",
+                      })
+                    }
+                    className="w-full h-8 px-2 rounded-md border border-slate-200 text-xs bg-white outline-none focus:border-[#8B1E1E]"
+                  >
+                    <option value="">Not specified</option>
+                    {lead.college && !collegeOptions.includes(lead.college) && (
+                      <option value={lead.college}>{lead.college}</option>
+                    )}
+                    {collegeOptions.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="block text-[11px] text-slate-500">Status</label>
@@ -777,54 +807,6 @@ export function DesktopLeadDetailView({
                 })()}
 
                 <div>
-                  <label className="block text-[11px] text-slate-500 mb-1">Course</label>
-                  <select
-                    value={lead.course || ""}
-                    onChange={(e) =>
-                      onAcademicChange?.(lead.id, {
-                        college: lead.college || "",
-                        course: e.target.value,
-                      })
-                    }
-                    className="w-full h-8 px-2 rounded-md border border-slate-200 text-xs bg-white outline-none focus:border-[#8B1E1E]"
-                  >
-                    <option value="">Not specified</option>
-                    {lead.course && !courseOptions.includes(lead.course) && (
-                      <option value={lead.course}>{lead.course}</option>
-                    )}
-                    {courseOptions.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] text-slate-500 mb-1">College</label>
-                  <select
-                    value={lead.college || ""}
-                    onChange={(e) =>
-                      onAcademicChange?.(lead.id, {
-                        college: e.target.value,
-                        course: lead.course || "",
-                      })
-                    }
-                    className="w-full h-8 px-2 rounded-md border border-slate-200 text-xs bg-white outline-none focus:border-[#8B1E1E]"
-                  >
-                    <option value="">Not specified</option>
-                    {lead.college && !collegeOptions.includes(lead.college) && (
-                      <option value={lead.college}>{lead.college}</option>
-                    )}
-                    {collegeOptions.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
                   <div className="text-[11px] text-slate-500">Punch Date</div>
                   <div className="font-medium text-slate-800 mt-0.5">
                     {formatDate(lead.punchDate)}
@@ -832,6 +814,30 @@ export function DesktopLeadDetailView({
                 </div>
               </div>
             )}
+          </div>
+
+          {/* Metric Tiles */}
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="bg-white rounded-xl border border-slate-200 p-3 shadow-xs">
+              <div className="text-sm font-bold text-slate-900">
+                {lead.duplicateCount || 0}
+              </div>
+              <div className="text-[11px] text-slate-500 mt-0.5">Recaptured</div>
+            </div>
+            <div className="bg-white rounded-xl border border-slate-200 p-3 shadow-xs">
+              <div className="text-xs font-bold text-slate-900 font-mono truncate">
+                {lead.id}
+              </div>
+              <div className="text-[11px] text-slate-500 mt-0.5">Lead Number</div>
+            </div>
+          </div>
+
+          {/* Source Card */}
+          <div className="bg-white rounded-xl border border-slate-200 p-3.5 shadow-xs">
+            <div className="text-xs font-semibold text-slate-800 truncate">
+              {lead.source || "Direct Entry"}
+            </div>
+            <div className="text-[11px] text-slate-500 mt-0.5">Lead Source</div>
           </div>
         </aside>
 
@@ -843,6 +849,7 @@ export function DesktopLeadDetailView({
               {[
                 { id: "activity", label: "Activity History" },
                 ...(canUseWhatsAppTab ? [{ id: "whatsapp", label: "WhatsApp Chat" }] : []),
+                ...(canUseSalesPitchTab ? [{ id: "sales_pitch", label: "Sales Pitch" }] : []),
                 { id: "details", label: "Lead Details" },
                 { id: "tasks", label: "Tasks", count: followUps.length },
                 { id: "notes", label: "Notes", count: notes.length },
@@ -1178,6 +1185,10 @@ export function DesktopLeadDetailView({
 
             {canUseWhatsAppTab && activeTab === "whatsapp" && (
               <LeadWhatsAppChatTab key={lead.id} lead={lead} />
+            )}
+
+            {canUseSalesPitchTab && activeTab === "sales_pitch" && (
+              <LeadSalesPitchTab key={lead.id} lead={lead} />
             )}
 
             {activeTab === "emi" && (

@@ -76,6 +76,7 @@ export async function POST(request) {
       allow_lead_email = 0,
       allow_lead_revenue = 0,
       allow_whatsapp = 0,
+      allow_sales_pitch = 0,
       whatsapp_unit_head_monitoring = 0,
       allowed_sources = [],
     } = body;
@@ -88,12 +89,13 @@ export async function POST(request) {
     const emailVal = toRrBit(allow_lead_email);
     const revenueVal = toRrBit(allow_lead_revenue);
     const waVal = toRrBit(allow_whatsapp);
+    const pitchVal = toRrBit(allow_sales_pitch);
     const waMonitorVal = toRrBit(whatsapp_unit_head_monitoring);
     const sourcesJson = JSON.stringify(Array.isArray(allowed_sources) ? allowed_sources : []);
 
     const [result] = await db.query(
-      "INSERT INTO units (name, location, head_user_id, round_robin_enabled, allow_lead_email, allow_lead_revenue, allow_whatsapp, whatsapp_unit_head_monitoring, allowed_sources) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      [name, location || null, head_user_id || null, rrVal, emailVal, revenueVal, waVal, waMonitorVal, sourcesJson]
+      "INSERT INTO units (name, location, head_user_id, round_robin_enabled, allow_lead_email, allow_lead_revenue, allow_whatsapp, allow_sales_pitch, whatsapp_unit_head_monitoring, allowed_sources) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      [name, location || null, head_user_id || null, rrVal, emailVal, revenueVal, waVal, pitchVal, waMonitorVal, sourcesJson]
     );
     return NextResponse.json({ success: true, id: result.insertId });
   } catch (error) {
@@ -121,6 +123,7 @@ export async function PUT(request) {
       allow_lead_email,
       allow_lead_revenue,
       allow_whatsapp,
+      allow_sales_pitch,
       whatsapp_unit_head_monitoring,
       allowed_sources,
     } = body;
@@ -152,6 +155,10 @@ export async function PUT(request) {
     if (allow_whatsapp !== undefined) {
       updates.push("allow_whatsapp = ?");
       values.push(toRrBit(allow_whatsapp));
+    }
+    if (allow_sales_pitch !== undefined) {
+      updates.push("allow_sales_pitch = ?");
+      values.push(toRrBit(allow_sales_pitch));
     }
     if (whatsapp_unit_head_monitoring !== undefined) {
       updates.push("whatsapp_unit_head_monitoring = ?");
