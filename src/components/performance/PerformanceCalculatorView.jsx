@@ -228,7 +228,7 @@ export function PerformanceCalculatorView() {
               PIP Applicable — Below {config.pip_threshold ?? 50}% Threshold
             </p>
             <p className="text-xs text-red-700 mt-0.5">
-              Your overall performance for {MONTH_NAMES[month - 1]} {year} is {overallPct.toFixed(2)}%. This is a performance flag for management review.
+              Your overall performance for {MONTHS[month - 1]} {year} is {overallPct.toFixed(2)}%. This is a performance flag for management review.
             </p>
           </div>
         </div>
@@ -250,7 +250,7 @@ export function PerformanceCalculatorView() {
               )}
             </div>
             <p className="text-xs font-medium text-slate-500">
-              Overall Performance Score ({MONTH_NAMES[month - 1]} {year})
+              Overall Performance Score ({MONTHS[month - 1]} {year})
             </p>
             <p className={`text-5xl font-black tracking-tight ${styles.text}`}>
               {overallPct.toFixed(2)}%
@@ -419,7 +419,7 @@ export function PerformanceCalculatorView() {
                 {history.map((h) => (
                   <tr key={h.id} className="hover:bg-slate-50/70">
                     <td className="px-4 py-3 font-semibold text-slate-800 whitespace-nowrap">
-                      {MONTH_NAMES[(h.period_month || 1) - 1]} {h.period_year}
+                      {MONTHS[(h.period_month || 1) - 1]} {h.period_year}
                       {Boolean(h.is_finalized) && (
                         <Lock className="inline h-3 w-3 ml-1.5 text-slate-400" title="Finalized" />
                       )}
