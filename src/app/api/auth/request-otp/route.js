@@ -16,26 +16,46 @@ export async function POST(request) {
     const db = getDbPool();
     const body = await request.json();
     const cleanIdentifier = String(body?.identifier || "").trim();
+    const requestedChannel = String(body?.channel || "auto").trim().toLowerCase();
+    const digitsOnly = cleanIdentifier.replace(/\D/g, "");
+    const phoneLast10 = digitsOnly.length >= 10 ? digitsOnly.slice(-10) : "";
 
     if (!cleanIdentifier) {
       return NextResponse.json(
-        { success: false, error: "Please enter your Email or Employee ID." },
+        {
+          success: false,
+          error:
+            requestedChannel === "whatsapp"
+              ? "Please enter your registered WhatsApp phone number."
+              : "Please enter your Email or Employee ID.",
+        },
         { status: 400 }
       );
     }
 
-    const [rows] = await db.query(
-      `SELECT u.*, un.name AS unit_name, un.is_active AS unit_is_active
-       FROM users u
-       LEFT JOIN units un ON u.unit_id = un.id
-       WHERE (LOWER(u.employee_id) = LOWER(?) OR LOWER(u.email) = LOWER(?))
-       LIMIT 1`,
-      [cleanIdentifier, cleanIdentifier]
-    );
+    const [rows] = phoneLast10
+      ? await db.query(
+          `SELECT u.*, un.name AS unit_name, un.is_active AS unit_is_active
+           FROM users u
+           LEFT JOIN units un ON u.unit_id = un.id
+           WHERE (LOWER(u.employee_id) = LOWER(?)
+                  OR LOWER(u.email) = LOWER(?)
+                  OR RIGHT(REGEXP_REPLACE(COALESCE(u.phone, ''), '[^0-9]', ''), 10) = ?)
+           LIMIT 1`,
+          [cleanIdentifier, cleanIdentifier, phoneLast10]
+        )
+      : await db.query(
+          `SELECT u.*, un.name AS unit_name, un.is_active AS unit_is_active
+           FROM users u
+           LEFT JOIN units un ON u.unit_id = un.id
+           WHERE (LOWER(u.employee_id) = LOWER(?) OR LOWER(u.email) = LOWER(?))
+           LIMIT 1`,
+          [cleanIdentifier, cleanIdentifier]
+        );
 
     if (rows.length === 0) {
       return NextResponse.json(
-        { success: false, error: "No account found for that Email or Employee ID." },
+        { success: false, error: "No account found for that Login ID, Email, or Phone number." },
         { status: 404 }
       );
     }
@@ -126,31 +146,35 @@ export async function POST(request) {
       [user.id, tempToken, otpHash, expiresAt]
     );
 
-    // 1. Try WhatsApp OTP first (if phone is registered & approved AUTHENTICATION template exists)
+    // Route OTP by requested channel: "whatsapp" | "email" | "auto"
     let channel = "email";
     let maskedDestination = hasEmail ? maskEmail(user.email) : "";
     let waError = null;
 
-    if (hasPhone) {
-      const waRes = await sendWhatsAppOtp({ db, toPhone: user.phone, otp });
-      if (waRes.ok) {
-        channel = "whatsapp";
-        maskedDestination = waRes.maskedPhone;
-      } else if (!waRes.skipped) {
-        waError = waRes.errorMessage;
-        console.warn("WhatsApp OTP failed, falling back to email:", waRes.errorMessage);
+    if (requestedChannel === "whatsapp") {
+      if (!hasPhone) {
+        return NextResponse.json(
+          { success: false, error: "No valid WhatsApp phone number is registered for this account." },
+          { status: 400 }
+        );
       }
-    }
-
-    // 2. Fallback to Email OTP if WhatsApp wasn't sent
-    if (channel !== "whatsapp") {
-      if (!hasEmail) {
+      const waRes = await sendWhatsAppOtp({ db, toPhone: user.phone, otp });
+      if (!waRes.ok) {
         return NextResponse.json(
           {
             success: false,
-            error: waError || "Could not send WhatsApp OTP and no email address is registered.",
+            error: waRes.errorMessage || "Could not send WhatsApp OTP. Ensure an approved AUTHENTICATION template is synced.",
           },
-          { status: 500 }
+          { status: 400 }
+        );
+      }
+      channel = "whatsapp";
+      maskedDestination = waRes.maskedPhone;
+    } else if (requestedChannel === "email") {
+      if (!hasEmail) {
+        return NextResponse.json(
+          { success: false, error: "No valid email address is registered for this account." },
+          { status: 400 }
         );
       }
       try {
@@ -160,15 +184,58 @@ export async function POST(request) {
           otp,
           expiresMinutes: OTP_EXPIRY_MINUTES,
         });
+        channel = "email";
+        maskedDestination = maskEmail(user.email);
       } catch (mailError) {
         console.error("Failed to send passwordless OTP email:", mailError);
         return NextResponse.json(
           {
             success: false,
-            error: "Could not send OTP via WhatsApp or Email. Please try again shortly.",
+            error: "Could not send OTP email. Please verify SMTP settings or try again shortly.",
           },
           { status: 500 }
         );
+      }
+    } else {
+      // Auto: try WhatsApp first, fallback to Email
+      if (hasPhone) {
+        const waRes = await sendWhatsAppOtp({ db, toPhone: user.phone, otp });
+        if (waRes.ok) {
+          channel = "whatsapp";
+          maskedDestination = waRes.maskedPhone;
+        } else if (!waRes.skipped) {
+          waError = waRes.errorMessage;
+          console.warn("WhatsApp OTP failed, falling back to email:", waRes.errorMessage);
+        }
+      }
+
+      if (channel !== "whatsapp") {
+        if (!hasEmail) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: waError || "Could not send WhatsApp OTP and no email address is registered.",
+            },
+            { status: 500 }
+          );
+        }
+        try {
+          await sendOtpEmail({
+            to: user.email,
+            name: user.name,
+            otp,
+            expiresMinutes: OTP_EXPIRY_MINUTES,
+          });
+        } catch (mailError) {
+          console.error("Failed to send passwordless OTP email:", mailError);
+          return NextResponse.json(
+            {
+              success: false,
+              error: "Could not send OTP via WhatsApp or Email. Please try again shortly.",
+            },
+            { status: 500 }
+          );
+        }
       }
     }
 

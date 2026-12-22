@@ -19,7 +19,8 @@ import {
 
 export function LoginScreen({ onLogin }) {
   const [step, setStep] = useState("credentials"); // "credentials" | "otp"
-  const [loginMode, setLoginMode] = useState("password"); // "password" | "otp_only"
+  const [loginMode, setLoginMode] = useState("password"); // "password" | "whatsapp_otp" | "email_otp"
+  const [otpChannel, setOtpChannel] = useState("auto");
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -47,9 +48,17 @@ export function LoginScreen({ onLogin }) {
     setLoading(true);
 
     try {
-      const endpoint = loginMode === "otp_only" ? "/api/auth/request-otp" : "/api/auth/login";
-      const payload =
-        loginMode === "otp_only" ? { identifier } : { identifier, password };
+      const isPasswordMode = loginMode === "password";
+      const endpoint = isPasswordMode ? "/api/auth/login" : "/api/auth/request-otp";
+      const requestedChannel =
+        loginMode === "whatsapp_otp"
+          ? "whatsapp"
+          : loginMode === "email_otp"
+            ? "email"
+            : "auto";
+      const payload = isPasswordMode
+        ? { identifier, password }
+        : { identifier, channel: requestedChannel };
 
       const res = await fetch(endpoint, {
         method: "POST",
@@ -60,7 +69,8 @@ export function LoginScreen({ onLogin }) {
 
       if (data.success && data.otpRequired) {
         setTempToken(data.tempToken);
-        setMaskedEmail(data.maskedEmail || "your registered email");
+        setOtpChannel(data.channel || requestedChannel);
+        setMaskedEmail(data.maskedEmail || data.maskedPhone || "your registered contact");
         setOtp("");
         setStep("otp");
         setResendCooldown(30);
@@ -123,7 +133,7 @@ export function LoginScreen({ onLogin }) {
       const res = await fetch("/api/auth/resend-otp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tempToken }),
+        body: JSON.stringify({ tempToken, channel: otpChannel }),
       });
       const data = await res.json();
 
@@ -175,44 +185,62 @@ export function LoginScreen({ onLogin }) {
 
             <p className="text-sm text-slate-500 mt-1 font-medium">
               {step === "credentials"
-                ? loginMode === "otp_only"
-                  ? "Sign in with a one-time email code"
-                  : "Sign in to your CMS"
-                : "Two-step email verification"}
+                ? loginMode === "whatsapp_otp"
+                  ? "Receive a 6-digit login OTP on WhatsApp"
+                  : loginMode === "email_otp"
+                    ? "Receive a 6-digit login OTP on Email"
+                    : "Sign in with password & 2-step OTP"
+                : otpChannel === "whatsapp"
+                  ? "WhatsApp OTP verification"
+                  : "Email OTP verification"}
             </p>
           </div>
 
           {step === "credentials" ? (
             <form onSubmit={handleLogin} className="space-y-4">
               {/* Login Method Toggle */}
-              <div className="grid grid-cols-2 p-1 bg-slate-100 rounded-xl border border-slate-200/70">
+              <div className="grid grid-cols-3 p-1 bg-slate-100 rounded-xl border border-slate-200/70 gap-1">
                 <button
                   type="button"
                   onClick={() => {
                     setLoginMode("password");
                     setError("");
                   }}
-                  className={`py-2 px-3 rounded-lg text-xs font-semibold transition-all ${
+                  className={`py-2 px-1.5 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
                     loginMode === "password"
                       ? "bg-white text-[#8B1E1E] shadow-sm"
                       : "text-slate-500 hover:text-slate-700"
                   }`}
                 >
-                  Password
+                  Password + OTP
                 </button>
                 <button
                   type="button"
                   onClick={() => {
-                    setLoginMode("otp_only");
+                    setLoginMode("whatsapp_otp");
                     setError("");
                   }}
-                  className={`py-2 px-3 rounded-lg text-xs font-semibold transition-all ${
-                    loginMode === "otp_only"
+                  className={`py-2 px-1.5 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
+                    loginMode === "whatsapp_otp"
+                      ? "bg-white text-emerald-700 shadow-sm"
+                      : "text-slate-500 hover:text-slate-700"
+                  }`}
+                >
+                  Verify via WhatsApp
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLoginMode("email_otp");
+                    setError("");
+                  }}
+                  className={`py-2 px-1.5 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
+                    loginMode === "email_otp"
                       ? "bg-white text-[#8B1E1E] shadow-sm"
                       : "text-slate-500 hover:text-slate-700"
                   }`}
                 >
-                  Login with OTP
+                  Email OTP
                 </button>
               </div>
 
@@ -238,7 +266,11 @@ export function LoginScreen({ onLogin }) {
                     autoFocus
                     autoComplete="username"
                     className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200/90 bg-[#EDF3FE] hover:bg-[#E7EFFD] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#8B1E1E]/25 focus:border-[#8B1E1E] transition-all text-sm text-slate-800 placeholder:text-slate-400 font-medium"
-                    placeholder="Enter Employee ID or Email"
+                    placeholder={
+                      loginMode === "whatsapp_otp"
+                        ? "Enter WhatsApp Number, Email, or Employee ID"
+                        : "Enter Employee ID or Email"
+                    }
                     value={identifier}
                     onChange={(e) => setIdentifier(e.target.value)}
                   />
@@ -283,10 +315,16 @@ export function LoginScreen({ onLogin }) {
                 className="w-full py-6 mt-2 text-sm sm:text-base font-semibold shadow-lg shadow-[#8B1E1E]/30 bg-gradient-to-r from-[#A31C24] via-[#8B1E1E] to-[#6E0D12] hover:from-[#8B1E1E] hover:to-[#56090D] active:scale-[0.99] text-white transition-all rounded-xl disabled:opacity-70 flex items-center justify-center gap-2"
               >
                 {loading ? (
-                  <span>{loginMode === "otp_only" ? "Sending OTP..." : "Signing in..."}</span>
+                  <span>{loginMode === "password" ? "Verifying & sending OTP..." : "Sending OTP..."}</span>
                 ) : (
                   <>
-                    <span>{loginMode === "otp_only" ? "Send OTP" : "Sign In"}</span>
+                    <span>
+                      {loginMode === "whatsapp_otp"
+                        ? "Verify via WhatsApp"
+                        : loginMode === "email_otp"
+                          ? "Send Email OTP"
+                          : "Verify & Send OTP"}
+                    </span>
                     <ArrowRight className="h-4 w-4" />
                   </>
                 )}

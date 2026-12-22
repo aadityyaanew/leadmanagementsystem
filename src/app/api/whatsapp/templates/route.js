@@ -57,8 +57,11 @@ export async function POST(request) {
     const category = String(body.category || "UTILITY").toUpperCase();
     const bodyText = String(body.body_text || "").trim();
 
-    if (!name || !bodyText) {
-      return NextResponse.json({ success: false, error: "Template name and body text are required" }, { status: 400 });
+    if (!name || (category !== "AUTHENTICATION" && !bodyText)) {
+      return NextResponse.json(
+        { success: false, error: "Template name and body text are required" },
+        { status: 400 }
+      );
     }
 
     const account = await getActiveWhatsAppAccount(db);
@@ -91,7 +94,7 @@ export async function POST(request) {
         metaRes.category,
         metaRes.status,
         JSON.stringify(metaRes.components),
-        bodyText,
+        bodyText || (category === "AUTHENTICATION" ? "{{1}} is your verification code." : ""),
       ]
     );
     const [templates] = await db.query(

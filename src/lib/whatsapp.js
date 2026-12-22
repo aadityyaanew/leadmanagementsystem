@@ -355,12 +355,34 @@ export async function createMetaTemplate(
     };
   }
 
-  const components = [
-    {
-      type: "BODY",
-      text: bodyText,
-    },
-  ];
+  const isAuth = String(category || "").toUpperCase() === "AUTHENTICATION";
+  const components = isAuth
+    ? [
+        {
+          type: "BODY",
+          add_security_recommendation: true,
+        },
+        {
+          type: "FOOTER",
+          code_expiration_minutes: 10,
+        },
+        {
+          type: "BUTTONS",
+          buttons: [
+            {
+              type: "OTP",
+              otp_type: "COPY_CODE",
+              text: "Copy code",
+            },
+          ],
+        },
+      ]
+    : [
+        {
+          type: "BODY",
+          text: bodyText,
+        },
+      ];
 
   const url = `https://graph.facebook.com/${META_GRAPH_VERSION}/${account.waba_id}/message_templates`;
   try {
