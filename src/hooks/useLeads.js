@@ -410,10 +410,11 @@ export function useLeads() {
 
   // Quick update status
   const updateLeadStatus = useCallback(
-    async (id, newStatus, statusNote = "") => {
+    async (id, newStatus, statusNote = "", subStage = "") => {
       const cleanNote = String(statusNote || "").trim();
-      if (!cleanNote) {
-        updateLead(id, { status: newStatus });
+      const cleanSubStage = String(subStage || "").trim();
+      if (!cleanNote && !cleanSubStage) {
+        updateLead(id, { status: newStatus, sub_stage: null });
         return;
       }
 
@@ -421,22 +422,24 @@ export function useLeads() {
       const actor = getActorLabel(currentRole);
       const currentLead = leadsRef.current.find((lead) => lead.id === id);
       const prevStatus = currentLead?.status || "New Lead";
+      const prevSub = currentLead?.sub_stage ? ` (${currentLead.sub_stage})` : "";
+      const nextSub = cleanSubStage ? ` (${cleanSubStage})` : "";
 
       const newNote = {
         id: "note-" + Date.now(),
         date: now,
         author: currentRole.name,
-        text: `[Status → ${newStatus}] ${cleanNote}`,
+        text: `[Stage → ${newStatus}${cleanSubStage ? ` · ${cleanSubStage}` : ""}]${cleanNote ? ` ${cleanNote}` : ""}`,
       };
 
       const newTimelineEvent = {
         date: now,
-        event: "Status Changed",
-        detail: `Status changed from "${prevStatus}" to "${newStatus}" — Note: ${cleanNote}`,
+        event: "Lead Stage Changed",
+        detail: `Stage changed from "${prevStatus}${prevSub}" to "${newStatus}${nextSub}"${cleanNote ? ` — Note: ${cleanNote}` : ""}`,
         actor,
       };
 
-      const updatedNotes = [newNote, ...(currentLead?.notes || [])];
+      const updatedNotes = cleanNote ? [newNote, ...(currentLead?.notes || [])] : [...(currentLead?.notes || [])];
       const updatedTimeline = [newTimelineEvent, ...(currentLead?.timeline || [])];
 
       setLeads((prev) =>
@@ -445,6 +448,7 @@ export function useLeads() {
             ? {
                 ...lead,
                 status: newStatus,
+                sub_stage: cleanSubStage || null,
                 notes: updatedNotes,
                 timeline: updatedTimeline,
               }
@@ -460,13 +464,14 @@ export function useLeads() {
             id,
             updatedFields: {
               status: newStatus,
+              sub_stage: cleanSubStage || null,
               notes: updatedNotes,
               timeline: updatedTimeline,
             },
           }),
         });
       } catch (err) {
-        console.error("Error updating lead status with note in MySQL:", err);
+        console.error("Error updating lead stage with sub-stage in MySQL:", err);
       }
     },
     [updateLead, currentRole]
@@ -617,22 +622,27 @@ export function useLeads() {
     [currentRole]
   );
 
-  // Bulk status update (persists to MySQL)
+  // Bulk lead stage & sub-stage update (persists to MySQL)
   const bulkUpdateStatus = useCallback(
-    async (leadIds, newStatus) => {
+    async (leadIds, newStatus, subStage = "", note = "") => {
       const now = new Date().toISOString();
       const actor = getActorLabel(currentRole);
+      const cleanSub = String(subStage || "").trim();
+      const cleanNote = String(note || "").trim();
       setLeads((prev) => {
         return prev.map((lead) => {
           if (!leadIds.includes(lead.id)) return lead;
+          const prevLabel = `${lead.status || "None"}${lead.sub_stage ? ` (${lead.sub_stage})` : ""}`;
+          const nextLabel = `${newStatus}${cleanSub ? ` (${cleanSub})` : ""}`;
           return {
             ...lead,
             status: newStatus,
+            sub_stage: cleanSub || null,
             timeline: [
               {
                 date: now,
-                event: "Bulk Status Updated",
-                detail: `Changed from '${lead.status}' to '${newStatus}' via bulk action`,
+                event: "Bulk Lead Stage Updated",
+                detail: `Stage changed from '${prevLabel}' to '${nextLabel}' via bulk action${cleanNote ? ` — Note: ${cleanNote}` : ""}`,
                 actor,
               },
               ...(lead.timeline || []),
@@ -649,10 +659,12 @@ export function useLeads() {
             action: "bulkUpdateStatus",
             leadIds,
             status: newStatus,
+            subStage: cleanSub,
+            note: cleanNote,
           }),
         });
       } catch (err) {
-        console.error("Error bulk updating status in MySQL:", err);
+        console.error("Error bulk updating lead stage in MySQL:", err);
       }
     },
     [currentRole]

@@ -439,7 +439,7 @@ export async function PUT(request) {
       }
 
       const [bulkStatusRows] = await db.query(
-        `SELECT id, status, timeline, revenue_locked FROM leads WHERE id IN (?)`,
+        `SELECT id, status, sub_stage, timeline, revenue_locked FROM leads WHERE id IN (?)`,
         [leadIds]
       );
       if (userRole !== "Admin") {
@@ -454,6 +454,8 @@ export async function PUT(request) {
           );
         }
       }
+      const cleanSubStage = String(body.subStage || "").trim();
+      const cleanNote = String(body.note || "").trim();
       const nowIso = new Date().toISOString();
       for (const row of bulkStatusRows) {
         let timeline = [];
@@ -466,15 +468,17 @@ export async function PUT(request) {
         } catch {
           timeline = [];
         }
+        const prevLabel = `${row.status || "None"}${row.sub_stage ? ` (${row.sub_stage})` : ""}`;
+        const nextLabel = `${status}${cleanSubStage ? ` (${cleanSubStage})` : ""}`;
         timeline.unshift({
           date: nowIso,
-          event: "Bulk Status Updated",
-          detail: `Changed from '${row.status || "None"}' to '${status}' via bulk action`,
+          event: "Bulk Lead Stage Updated",
+          detail: `Stage changed from '${prevLabel}' to '${nextLabel}' via bulk action${cleanNote ? ` — Note: ${cleanNote}` : ""}`,
           actor: actorLabel,
         });
         await db.query(
-          `UPDATE leads SET status = ?, timeline = ? WHERE id = ?`,
-          [status, JSON.stringify(timeline), row.id]
+          `UPDATE leads SET status = ?, sub_stage = ?, timeline = ? WHERE id = ?`,
+          [status, cleanSubStage || null, JSON.stringify(timeline), row.id]
         );
       }
       return NextResponse.json({ success: true });

@@ -88,6 +88,7 @@ export function CRMPage({ embedded = false }) {
   const [filters, setFilters] = useState({
     leadType: "ALL",
     status: "ALL",
+    subStage: "ALL",
     dateRange: "ALL",
     college: "ALL",
     course: "ALL",
@@ -264,6 +265,7 @@ export function CRMPage({ embedded = false }) {
     setFilters({
       leadType: "ALL",
       status: "ALL",
+      subStage: "ALL",
       dateRange: "ALL",
       college: "ALL",
       course: "ALL",
@@ -355,26 +357,31 @@ export function CRMPage({ embedded = false }) {
   );
 
   const handleQuickStatusChange = useCallback(
-    (leadId, newStatus, statusNote = "") => {
-      updateLeadStatus(leadId, newStatus, statusNote);
+    (leadId, newStatus, statusNote = "", subStage = "") => {
+      updateLeadStatus(leadId, newStatus, statusNote, subStage);
+      const stageLabel = subStage ? `${newStatus} · ${subStage}` : newStatus;
       if (newStatus === "Admission Approved" || newStatus === "Admitted") {
         fireAdmissionConfetti();
         addToast({
           title: "🎉 Admission Approved!",
-          description: "Candidate admission status confirmed & approved! Great job!",
+          description: `Lead stage confirmed as ${stageLabel}! Great job!`,
           type: "success",
         });
       } else {
         addToast({
-          title: "Status Updated",
-          description: `Lead status changed to ${newStatus}.`,
+          title: "Lead Stage Updated",
+          description: `Changed to ${stageLabel}.`,
           type: "info",
         });
       }
 
-      // If viewing in sheet, update sheet state as well
+      // If viewing in sheet/detail view, update state immediately
       if (viewingLead && viewingLead.id === leadId) {
-        setViewingLead((prev) => ({ ...prev, status: newStatus }));
+        setViewingLead((prev) => ({
+          ...prev,
+          status: newStatus,
+          sub_stage: subStage || null,
+        }));
       }
     },
     [updateLeadStatus, addToast, viewingLead]
@@ -523,14 +530,15 @@ export function CRMPage({ embedded = false }) {
 
   // Bulk actions handlers
   const handleBulkStatusChange = useCallback(
-    (newStatus) => {
-      bulkUpdateStatus(selectedIds, newStatus);
+    (newStatus, statusNote = "", subStage = "") => {
+      bulkUpdateStatus(selectedIds, newStatus, subStage, statusNote);
+      const label = subStage ? `${newStatus} · ${subStage}` : newStatus;
       if (newStatus === "Admission Approved" || newStatus === "Admitted") {
         fireAdmissionConfetti();
       }
       addToast({
-        title: "Bulk Status Updated",
-        description: `Updated status to ${newStatus} for ${selectedIds.length} leads.`,
+        title: "Bulk Lead Stage Updated",
+        description: `Updated stage to ${label} for ${selectedIds.length} leads.`,
         type: "success",
       });
       setSelectedIds([]);
@@ -896,6 +904,9 @@ export function CRMPage({ embedded = false }) {
     }
     if (filters.status !== "ALL") {
       result = result.filter((l) => l.status === filters.status);
+    }
+    if (filters.subStage && filters.subStage !== "ALL") {
+      result = result.filter((l) => String(l.sub_stage || "") === String(filters.subStage));
     }
     if (filters.college !== "ALL") {
       result = result.filter((l) => l.college === filters.college);

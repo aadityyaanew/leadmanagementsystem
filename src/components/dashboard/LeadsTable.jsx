@@ -312,7 +312,7 @@ export function LeadsTable({
           >
             <div className="flex items-center gap-1.5">
               {grip}
-              <span>Lead Status</span>
+              <span>Lead Stage</span>
               {getSortIcon("status")}
             </div>
           </th>
@@ -575,7 +575,7 @@ export function LeadsTable({
                   </button>
                 }
               >
-                <DropdownMenuLabel>Change Status</DropdownMenuLabel>
+                <DropdownMenuLabel>Change Lead Stage</DropdownMenuLabel>
                 {effectiveStatuses.filter((s) => !(s.adminOnly && currentRoleKey === "COUNSELLOR")).map((status) => (
                   <DropdownMenuItem
                     key={status.id}
@@ -591,7 +591,7 @@ export function LeadsTable({
               </DropdownMenu>
             ) : (
               <span
-                title="Open lead to update status"
+                title="Open lead to update Lead Stage & Sub-Stage"
                 className={cn(
                   "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border select-none",
                   statusMeta.bg,
@@ -602,6 +602,13 @@ export function LeadsTable({
                 <span className={cn("h-1.5 w-1.5 rounded-full", statusMeta.dot)} />
                 <span>{lead.status}</span>
               </span>
+            )}
+            {lead.sub_stage && (
+              <div className="mt-1">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold bg-rose-50 text-[#8B1E1E] border border-rose-200/80">
+                  {lead.sub_stage}
+                </span>
+              </div>
             )}
           </td>
         );

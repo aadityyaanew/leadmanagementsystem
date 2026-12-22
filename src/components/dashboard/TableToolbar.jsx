@@ -92,7 +92,8 @@ export function TableToolbar({
     course: "Course",
     leadType: "Lead Type",
     counsellor: "Counsellor / Unit",
-    status: "Lead Status",
+    status: "Lead Stage",
+    subStage: "Sub-Stage",
   };
 
   return (
@@ -308,17 +309,20 @@ export function TableToolbar({
               </select>
             </div>
 
-            {/* Lead Status */}
+            {/* Lead Stage */}
             <div>
               <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                Lead Status
+                Lead Stage
               </label>
               <select
                 value={filters.status}
-                onChange={(e) => onFilterChange("status", e.target.value)}
+                onChange={(e) => {
+                  onFilterChange("status", e.target.value);
+                  onFilterChange("subStage", "ALL");
+                }}
                 className="w-full h-8 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#8B1E1E]"
               >
-                <option value="ALL">All Statuses</option>
+                <option value="ALL">All Stages</option>
                 {(dbOptions.rawStatuses.length > 0
                   ? dbOptions.rawStatuses.map((s) => ({ id: s.name, label: s.name, adminOnly: Boolean(s.admin_only) }))
                   : Object.values(LEAD_STATUSES)
@@ -327,6 +331,41 @@ export function TableToolbar({
                     {status.label}
                   </option>
                 ))}
+              </select>
+            </div>
+
+            {/* Sub-Stage */}
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                Sub-Stage
+              </label>
+              <select
+                value={filters.subStage || "ALL"}
+                onChange={(e) => onFilterChange("subStage", e.target.value)}
+                className="w-full h-8 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#8B1E1E]"
+              >
+                <option value="ALL">All Sub-Stages</option>
+                {(() => {
+                  const stages = Array.isArray(dbOptions.rawStatuses) ? dbOptions.rawStatuses : [];
+                  const selected =
+                    filters.status && filters.status !== "ALL"
+                      ? stages.filter(
+                          (s) => String(s.name).toLowerCase() === String(filters.status).toLowerCase()
+                        )
+                      : stages;
+                  const names = Array.from(
+                    new Set(
+                      selected.flatMap((s) =>
+                        Array.isArray(s.sub_stages) ? s.sub_stages.map((sub) => sub.name) : []
+                      )
+                    )
+                  );
+                  return names.map((subName) => (
+                    <option key={subName} value={subName}>
+                      {subName}
+                    </option>
+                  ));
+                })()}
               </select>
             </div>
 

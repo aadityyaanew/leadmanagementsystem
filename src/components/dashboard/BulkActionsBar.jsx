@@ -11,8 +11,9 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { DropdownMenu, DropdownMenuItem, DropdownMenuLabel } from "@/components/ui/Dropdown";
-import { LEAD_STATUSES, COUNSELLORS } from "@/lib/constants";
+import { LEAD_STATUSES, COUNSELLORS, STATUS_COLOR_PRESETS } from "@/lib/constants";
 import { TransferLeadModal } from "./TransferLeadModal";
+import { UpdateLeadStageModal } from "./UpdateLeadStageModal";
 
 export function BulkActionsBar({
   selectedIds,
@@ -29,8 +30,10 @@ export function BulkActionsBar({
   const [counsellorOptions, setCounsellorOptions] = React.useState(COUNSELLORS);
   const [rawCounsellors, setRawCounsellors] = React.useState([]);
   const [rawUnits, setRawUnits] = React.useState([]);
+  const [rawStatuses, setRawStatuses] = React.useState([]);
   const [counsellorSearch, setCounsellorSearch] = React.useState("");
   const [transferModalOpen, setTransferModalOpen] = React.useState(false);
+  const [stageModalOpen, setStageModalOpen] = React.useState(false);
 
   React.useEffect(() => {
     fetch("/api/crm/options")
@@ -45,9 +48,26 @@ export function BulkActionsBar({
         if (data.success && Array.isArray(data.rawUnits)) {
           setRawUnits(data.rawUnits);
         }
+        if (data.success && Array.isArray(data.rawStatuses)) {
+          setRawStatuses(data.rawStatuses);
+        }
       })
       .catch(() => {});
   }, []);
+
+  const effectiveStatuses = React.useMemo(
+    () =>
+      rawStatuses.length > 0
+        ? rawStatuses.map((st) => ({
+            ...(STATUS_COLOR_PRESETS[st.color_key] || STATUS_COLOR_PRESETS.blue),
+            id: st.name,
+            label: st.name,
+            adminOnly: Boolean(st.admin_only),
+            subStages: Array.isArray(st.sub_stages) ? st.sub_stages : [],
+          }))
+        : Object.values(LEAD_STATUSES).map((s) => ({ ...s, subStages: [] })),
+    [rawStatuses]
+  );
 
   if (!selectedIds || selectedIds.length === 0) return null;
 
@@ -60,35 +80,27 @@ export function BulkActionsBar({
         <span className="text-xs font-medium text-slate-300">Selected</span>
       </div>
 
-      {/* Quick Status Update (Admin only) */}
+      {/* Bulk Lead Stage & Sub-Stage Update (Admin only — uses same modal rule) */}
       {currentRoleKey === "ADMIN" && (
-        <DropdownMenu
-          side="top"
-          align="left"
-          className="max-h-72 overflow-y-auto mb-2"
-          trigger={
-            <Button
-              variant="ghost"
-              size="sm"
-              className="text-xs text-slate-200 hover:text-white hover:bg-slate-800 gap-1.5 h-8 font-medium"
-            >
-              <span>Update Status</span>
-              <ChevronDown className="h-3 w-3 text-slate-400" />
-            </Button>
-          }
-        >
-          <DropdownMenuLabel>Set Status for {selectedIds.length} leads</DropdownMenuLabel>
-          {Object.values(LEAD_STATUSES).filter(s => !(s.adminOnly && currentRoleKey === "COUNSELLOR")).map((status) => (
-            <DropdownMenuItem
-              key={status.id}
-              onClick={() => onBulkStatusChange(status.id)}
-              className="gap-2"
-            >
-              <span className={`h-2 w-2 rounded-full ${status.dot}`} />
-              <span>{status.label}</span>
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenu>
+        <>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setStageModalOpen(true)}
+            className="text-xs text-slate-200 hover:text-white hover:bg-slate-800 gap-1.5 h-8 font-medium"
+          >
+            <span>Update Lead Stage</span>
+            <ChevronDown className="h-3 w-3 text-slate-400" />
+          </Button>
+          <UpdateLeadStageModal
+            open={stageModalOpen}
+            onClose={() => setStageModalOpen(false)}
+            bulkCount={selectedIds.length}
+            statusOptions={effectiveStatuses}
+            currentRoleKey={currentRoleKey}
+            onConfirm={onBulkStatusChange}
+          />
+        </>
       )}
 
       {/* Bulk Assign Counsellor */}

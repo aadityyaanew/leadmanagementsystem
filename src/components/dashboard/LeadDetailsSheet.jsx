@@ -167,6 +167,7 @@ export function LeadDetailsSheet({
 
   // Status update note/remark flow (mandatory for Counsellor, optional for Unit Head)
   const [pendingStatus, setPendingStatus] = useState(null);
+  const [pendingSubStage, setPendingSubStage] = useState("");
   const [statusNote, setStatusNote] = useState("");
   const [statusNoteError, setStatusNoteError] = useState("");
 
@@ -717,17 +718,15 @@ export function LeadDetailsSheet({
                     const next = e.target.value;
                     if (next === lead.status) {
                       setPendingStatus(null);
+                      setPendingSubStage("");
                       setStatusNote("");
                       setStatusNoteError("");
                       return;
                     }
-                    if (currentRoleKey === "ADMIN") {
-                      onStatusChange(lead.id, next);
-                    } else {
-                      setPendingStatus(next);
-                      setStatusNote("");
-                      setStatusNoteError("");
-                    }
+                    setPendingStatus(next);
+                    setPendingSubStage("");
+                    setStatusNote("");
+                    setStatusNoteError("");
                   }}
                   className="w-full sm:flex-1 h-9 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#8B1E1E]"
                 >
@@ -747,12 +746,39 @@ export function LeadDetailsSheet({
                   ))}
                 </select>
                 <span className={cn("px-2.5 py-1 rounded-full text-xs font-semibold border self-start sm:self-auto", statusMeta.bg, statusMeta.color, statusMeta.border)}>
-                  {lead.status}
+                  {lead.status}{lead.sub_stage ? ` · ${lead.sub_stage}` : ""}
                 </span>
               </div>
 
-              {pendingStatus && (
+              {pendingStatus && (() => {
+                const matchStage = rawStatuses.find(
+                  (s) => String(s.name).toLowerCase() === String(pendingStatus).toLowerCase()
+                );
+                const subOpts = Array.isArray(matchStage?.sub_stages) ? matchStage.sub_stages : [];
+                return (
                 <div className="mt-3 p-3 rounded-lg border border-rose-200 bg-[#FDF2F2]/80 space-y-2">
+                  {subOpts.length > 0 && (
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Sub-Stage <span className="text-red-600">* (Required)</span>
+                      </label>
+                      <select
+                        value={pendingSubStage}
+                        onChange={(e) => {
+                          setPendingSubStage(e.target.value);
+                          if (statusNoteError) setStatusNoteError("");
+                        }}
+                        className="w-full h-9 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-800"
+                      >
+                        <option value="">-- Select Sub-Stage --</option>
+                        {subOpts.map((sub) => (
+                          <option key={sub.id} value={sub.name}>
+                            {sub.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
                   <label className="block text-xs font-semibold text-slate-700">
                     Note / Remark{" "}
                     {currentRoleKey === "COUNSELLOR" ? (
@@ -768,7 +794,7 @@ export function LeadDetailsSheet({
                       setStatusNote(e.target.value);
                       if (statusNoteError) setStatusNoteError("");
                     }}
-                    placeholder={`Add remark for changing status to "${pendingStatus}"...`}
+                    placeholder={`Add remark for changing stage to "${pendingStatus}"...`}
                     className="w-full px-2.5 py-2 rounded-md border border-slate-300 bg-white text-xs outline-none focus:border-[#8B1E1E] resize-none"
                   />
                   {statusNoteError && (
@@ -779,6 +805,7 @@ export function LeadDetailsSheet({
                       type="button"
                       onClick={() => {
                         setPendingStatus(null);
+                        setPendingSubStage("");
                         setStatusNote("");
                         setStatusNoteError("");
                       }}
@@ -789,22 +816,28 @@ export function LeadDetailsSheet({
                     <button
                       type="button"
                       onClick={() => {
-                        if (currentRoleKey === "COUNSELLOR" && !statusNote.trim()) {
-                          setStatusNoteError("Note/remark is mandatory to update lead status.");
+                        if (subOpts.length > 0 && !pendingSubStage) {
+                          setStatusNoteError("Sub-Stage is mandatory to update Lead Stage.");
                           return;
                         }
-                        onStatusChange(lead.id, pendingStatus, statusNote.trim());
+                        if (currentRoleKey === "COUNSELLOR" && !statusNote.trim()) {
+                          setStatusNoteError("Note/remark is mandatory to update Lead Stage.");
+                          return;
+                        }
+                        onStatusChange(lead.id, pendingStatus, statusNote.trim(), pendingSubStage);
                         setPendingStatus(null);
+                        setPendingSubStage("");
                         setStatusNote("");
                         setStatusNoteError("");
                       }}
                       className="px-3 py-1.5 rounded-md text-xs font-semibold text-white bg-[#8B1E1E] hover:bg-[#6D1414]"
                     >
-                      Save Status
+                      Save Stage
                     </button>
                   </div>
                 </div>
-              )}
+                );
+              })()}
             </div>
 
             {/* Core Info Grid */}

@@ -42,7 +42,7 @@ const NAV_ITEMS = [
   { href: "/admin/courses",   label: "Courses",   icon: GraduationCap },
   { href: "/admin/units",     label: "Units",     icon: Building2 },
   { href: "/admin/sources",      label: "Sources",       icon: Share2 },
-  { href: "/admin/statuses",     label: "Lead Statuses", icon: Tag },
+  { href: "/admin/statuses",     label: "Lead Stages",   icon: Tag },
   { href: "/admin/meta-webhook", label: "Meta Webhook",  icon: Webhook },
   { href: "/admin/whatsapp",     label: "WhatsApp Inbox", icon: MessageCircle },
   { href: "/admin/whatsapp-settings", label: "WhatsApp API", icon: Settings2 },

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Tag } from "lucide-react";
+import { Tag, Plus, X } from "lucide-react";
 import { useCrud } from "@/features/admin/hooks/useCrud";
 import {
   SectionShell,
@@ -31,6 +31,8 @@ const EMPTY_FORM = {
 export default function AdminStatusesPage() {
   const { addToast } = useToast();
   const [search, setSearch] = useState("");
+  const [subInputs, setSubInputs] = useState({});
+  const [subBusyId, setSubBusyId] = useState(null);
 
   const {
     items: statuses,
@@ -57,7 +59,7 @@ export default function AdminStatusesPage() {
 
   const handleSave = async () => {
     const result = await save((f) => {
-      if (!f.name || !f.name.trim()) return "Status name is required";
+      if (!f.name || !f.name.trim()) return "Lead stage name is required";
     });
     if (result?.error) {
       addToast({ title: "Error", description: result.error, type: "error" });
@@ -65,8 +67,8 @@ export default function AdminStatusesPage() {
       addToast({
         title: "Success",
         description: editItem
-          ? "Lead status updated successfully"
-          : "Lead status added successfully",
+          ? "Lead stage updated successfully"
+          : "Lead stage added successfully",
         type: "success",
       });
     }
@@ -77,7 +79,7 @@ export default function AdminStatusesPage() {
     if (result?.error) {
       addToast({ title: "Error", description: result.error, type: "error" });
     } else {
-      addToast({ title: "Deleted", description: "Lead status removed", type: "success" });
+      addToast({ title: "Deleted", description: "Lead stage removed", type: "success" });
     }
   };
 
@@ -88,71 +90,164 @@ export default function AdminStatusesPage() {
     } else {
       addToast({
         title: "Updated",
-        description: `Status ${st.is_active ? "deactivated" : "activated"}`,
+        description: `Lead stage ${st.is_active ? "deactivated" : "activated"}`,
         type: "success",
       });
     }
   };
 
+  const handleAddSubStage = async (stageId) => {
+    const name = String(subInputs[stageId] || "").trim();
+    if (!name) return;
+    setSubBusyId(`add-${stageId}`);
+    try {
+      const res = await fetch("/api/admin/statuses", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "addSubStage", stage_id: stageId, name }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) throw new Error(json.error || "Failed to add sub-stage");
+      setSubInputs((p) => ({ ...p, [stageId]: "" }));
+      await refresh();
+      addToast({ title: "Sub-Stage Added", description: `Added "${name}".`, type: "success" });
+    } catch (err) {
+      addToast({ title: "Error", description: err.message, type: "error" });
+    } finally {
+      setSubBusyId(null);
+    }
+  };
+
+  const handleDeleteSubStage = async (subId, subName) => {
+    setSubBusyId(`del-${subId}`);
+    try {
+      const res = await fetch("/api/admin/statuses", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "deleteSubStage", id: subId }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) throw new Error(json.error || "Failed to delete sub-stage");
+      await refresh();
+      addToast({ title: "Removed", description: `Deleted sub-stage "${subName}".`, type: "success" });
+    } catch (err) {
+      addToast({ title: "Error", description: err.message, type: "error" });
+    } finally {
+      setSubBusyId(null);
+    }
+  };
+
   const filtered = statuses.filter((st) => {
     const q = search.toLowerCase();
+    const subMatch = Array.isArray(st.sub_stages)
+      ? st.sub_stages.some((sub) => (sub.name || "").toLowerCase().includes(q))
+      : false;
     return (
       (st.name || "").toLowerCase().includes(q) ||
-      (st.description || "").toLowerCase().includes(q)
+      (st.description || "").toLowerCase().includes(q) ||
+      subMatch
     );
   });
 
   return (
     <SectionShell
-      title="Lead Statuses"
-      description="Add, edit, reorder, or disable lead statuses shown across the CRM"
+      title="Lead Stages & Sub-Stages"
+      description="Admin-only configuration for Lead Stages and mandatory Sub-Stages used during lead disposition"
       search={search}
       onSearch={setSearch}
       onRefresh={refresh}
       onAdd={openAdd}
-      addLabel="Add Status"
+      addLabel="Add Lead Stage"
       loading={loading}
     >
       {filtered.length === 0 ? (
         <EmptyState
           icon={Tag}
-          message="No lead statuses found"
-          hint="Add your first custom status using the button above"
+          message="No lead stages found"
+          hint="Add your first lead stage using the button above"
         />
       ) : (
-        <AdminTable headers={["Preview", "Description", "Access", "Order", "State", "Actions"]}>
+        <AdminTable headers={["Stage", "Sub-Stages (Mandatory on Disposition)", "Access", "Order", "Status", "Actions"]}>
           {filtered.map((st) => {
             const preset = STATUS_COLOR_PRESETS[st.color_key] || STATUS_COLOR_PRESETS.blue;
+            const subs = Array.isArray(st.sub_stages) ? st.sub_stages : [];
             return (
-              <tr key={st.id} className="hover:bg-slate-50/60 transition-colors">
-                <td className="px-4 py-3">
+              <tr key={st.id} className="hover:bg-slate-50/70 transition-colors align-top">
+                <td className="px-4 py-3 whitespace-nowrap">
                   <span
                     className={cn(
-                      "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border",
-                      preset.bg,
-                      preset.color,
-                      preset.border
+                      "inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold border",
+                      preset.badgeClass
                     )}
                   >
-                    <span className={cn("h-1.5 w-1.5 rounded-full", preset.dot)} />
                     {st.name}
                   </span>
+                  {st.description && (
+                    <div className="text-[11px] text-slate-400 mt-1 max-w-[180px] truncate">
+                      {st.description}
+                    </div>
+                  )}
                 </td>
-                <td className="px-4 py-3 text-xs text-slate-600">
-                  {st.description || <span className="text-slate-300">—</span>}
+                <td className="px-4 py-3 min-w-[260px]">
+                  <div className="flex flex-wrap gap-1.5 mb-2">
+                    {subs.length === 0 ? (
+                      <span className="text-[11px] text-slate-400 italic">No sub-stages yet</span>
+                    ) : (
+                      subs.map((sub) => (
+                        <span
+                          key={sub.id}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-slate-100 text-slate-700 border border-slate-200"
+                        >
+                          {sub.name}
+                          <button
+                            type="button"
+                            disabled={subBusyId === `del-${sub.id}`}
+                            onClick={() => handleDeleteSubStage(sub.id, sub.name)}
+                            className="text-slate-400 hover:text-red-600 cursor-pointer"
+                            title="Delete sub-stage"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </span>
+                      ))
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={subInputs[st.id] || ""}
+                      onChange={(e) => setSubInputs((p) => ({ ...p, [st.id]: e.target.value }))}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          handleAddSubStage(st.id);
+                        }
+                      }}
+                      placeholder="Add sub-stage..."
+                      className="h-7 px-2 rounded-lg border border-slate-200 bg-white text-[11px] w-40"
+                    />
+                    <button
+                      type="button"
+                      disabled={subBusyId === `add-${st.id}` || !(subInputs[st.id] || "").trim()}
+                      onClick={() => handleAddSubStage(st.id)}
+                      className="inline-flex items-center gap-0.5 h-7 px-2 rounded-lg bg-[#8B1E1E] text-white text-[11px] font-semibold hover:bg-[#6d1414] disabled:opacity-40 cursor-pointer"
+                    >
+                      <Plus className="h-3 w-3" /> Add
+                    </button>
+                  </div>
                 </td>
-                <td className="px-4 py-3 text-xs">
-                  {st.admin_only ? (
+                <td className="px-4 py-3 whitespace-nowrap">
+                  {Number(st.admin_only) === 1 ? (
                     <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[#FDF2F2] text-[#8B1E1E] border border-rose-200">
                       Admin Only
                     </span>
                   ) : (
-                    <span className="text-slate-500">All Roles</span>
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-medium bg-slate-100 text-slate-600">
+                      All Roles
+                    </span>
                   )}
                 </td>
-                <td className="px-4 py-3 text-xs font-mono text-slate-600">
-                  {st.sort_order ?? 0}
-                </td>
+                <td className="px-4 py-3 text-slate-600 font-mono text-xs">{st.sort_order ?? 0}</td>
                 <td className="px-4 py-3">
                   <StatusBadge active={st.is_active} />
                 </td>
@@ -170,14 +265,15 @@ export default function AdminStatusesPage() {
         </AdminTable>
       )}
 
+      {/* Add / Edit Stage Modal */}
       <AdminModal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title={editItem ? "Edit Lead Status" : "Add Lead Status"}
+        title={editItem ? "Edit Lead Stage" : "Add Lead Stage"}
         size="md"
       >
         <div className="space-y-4">
-          <FormField label="Status Name" required>
+          <FormField label="Lead Stage Name" required>
             <AdminInput
               value={form.name}
               onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
@@ -222,7 +318,7 @@ export default function AdminStatusesPage() {
             <div>
               <div className="text-xs font-semibold text-slate-800">Admin Only</div>
               <div className="text-[11px] text-slate-500">
-                Only Superadmin can assign this status to a lead
+                Only Superadmin can assign this lead stage
               </div>
             </div>
             <input
@@ -239,7 +335,7 @@ export default function AdminStatusesPage() {
             onCancel={() => setModalOpen(false)}
             onSave={handleSave}
             saving={saving}
-            saveLabel={editItem ? "Update Status" : "Add Status"}
+            saveLabel={editItem ? "Update Lead Stage" : "Add Lead Stage"}
           />
         </div>
       </AdminModal>

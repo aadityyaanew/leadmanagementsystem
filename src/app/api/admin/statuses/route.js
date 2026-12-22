@@ -1,7 +1,24 @@
 import { NextResponse } from "next/server";
+import { cookies } from "next/headers";
 import { getDbPool, initDatabase } from "@/lib/db";
+import { SESSION_COOKIE, parseSessionCookie } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
+
+async function requireAdmin(request) {
+  let cookieVal = request?.cookies?.get?.(SESSION_COOKIE)?.value;
+  if (!cookieVal) {
+    try {
+      const store = await cookies();
+      cookieVal = store.get(SESSION_COOKIE)?.value;
+    } catch {}
+  }
+  const session = parseSessionCookie(cookieVal);
+  if (!session || session.role !== "Admin") {
+    return null;
+  }
+  return session;
+}
 
 export async function GET() {
   try {
@@ -10,7 +27,27 @@ export async function GET() {
     const [rows] = await db.query(
       "SELECT * FROM lead_statuses ORDER BY sort_order ASC, id ASC"
     );
-    return NextResponse.json({ success: true, statuses: rows });
+    let subRows = [];
+    try {
+      const [subs] = await db.query(
+        "SELECT * FROM lead_sub_stages ORDER BY sort_order ASC, id ASC"
+      );
+      subRows = subs;
+    } catch {}
+
+    const subMap = new Map();
+    for (const s of subRows) {
+      const sid = Number(s.stage_id);
+      if (!subMap.has(sid)) subMap.set(sid, []);
+      subMap.get(sid).push(s);
+    }
+
+    const enriched = rows.map((r) => ({
+      ...r,
+      sub_stages: subMap.get(Number(r.id)) || [],
+    }));
+
+    return NextResponse.json({ success: true, statuses: enriched });
   } catch (error) {
     console.error("GET /api/admin/statuses error:", error);
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
@@ -19,14 +56,59 @@ export async function GET() {
 
 export async function POST(request) {
   try {
+    const admin = await requireAdmin(request);
+    if (!admin) {
+      return NextResponse.json(
+        { success: false, error: "Only Admin can modify Lead Stages and Sub-Stages." },
+        { status: 403 }
+      );
+    }
+
     await initDatabase();
     const db = getDbPool();
     const body = await request.json();
-    const name = String(body.name || "").trim();
 
+    // Sub-stage actions
+    if (body.action === "addSubStage") {
+      const stageId = Number(body.stage_id);
+      const subName = String(body.name || "").trim();
+      const sortOrder = Number(body.sort_order) || 0;
+      if (!stageId || !subName) {
+        return NextResponse.json(
+          { success: false, error: "Stage and sub-stage name are required" },
+          { status: 400 }
+        );
+      }
+      const [ins] = await db.query(
+        "INSERT INTO lead_sub_stages (stage_id, name, sort_order) VALUES (?, ?, ?)",
+        [stageId, subName, sortOrder]
+      );
+      return NextResponse.json({ success: true, id: ins.insertId });
+    }
+
+    if (body.action === "toggleSubStage") {
+      const subId = Number(body.id);
+      const isActive = body.is_active ? 1 : 0;
+      if (!subId) {
+        return NextResponse.json({ success: false, error: "id is required" }, { status: 400 });
+      }
+      await db.query("UPDATE lead_sub_stages SET is_active = ? WHERE id = ?", [isActive, subId]);
+      return NextResponse.json({ success: true });
+    }
+
+    if (body.action === "deleteSubStage") {
+      const subId = Number(body.id);
+      if (!subId) {
+        return NextResponse.json({ success: false, error: "id is required" }, { status: 400 });
+      }
+      await db.query("DELETE FROM lead_sub_stages WHERE id = ?", [subId]);
+      return NextResponse.json({ success: true });
+    }
+
+    const name = String(body.name || "").trim();
     if (!name) {
       return NextResponse.json(
-        { success: false, error: "Status name is required" },
+        { success: false, error: "Lead stage name is required" },
         { status: 400 }
       );
     }
@@ -46,7 +128,7 @@ export async function POST(request) {
   } catch (error) {
     if (error.code === "ER_DUP_ENTRY") {
       return NextResponse.json(
-        { success: false, error: "This status name already exists" },
+        { success: false, error: "This stage or sub-stage name already exists" },
         { status: 409 }
       );
     }
@@ -57,6 +139,14 @@ export async function POST(request) {
 
 export async function PUT(request) {
   try {
+    const admin = await requireAdmin(request);
+    if (!admin) {
+      return NextResponse.json(
+        { success: false, error: "Only Admin can modify Lead Stages and Sub-Stages." },
+        { status: 403 }
+      );
+    }
+
     await initDatabase();
     const db = getDbPool();
     const body = await request.json();
@@ -72,7 +162,7 @@ export async function PUT(request) {
     );
     const existing = existingRows[0];
     if (!existing) {
-      return NextResponse.json({ success: false, error: "Status not found" }, { status: 404 });
+      return NextResponse.json({ success: false, error: "Lead stage not found" }, { status: 404 });
     }
 
     const updates = [];
@@ -83,7 +173,7 @@ export async function PUT(request) {
       const cleanName = String(name || "").trim();
       if (!cleanName) {
         return NextResponse.json(
-          { success: false, error: "Status name cannot be empty" },
+          { success: false, error: "Lead stage name cannot be empty" },
           { status: 400 }
         );
       }
@@ -129,7 +219,7 @@ export async function PUT(request) {
   } catch (error) {
     if (error.code === "ER_DUP_ENTRY") {
       return NextResponse.json(
-        { success: false, error: "This status name already exists" },
+        { success: false, error: "This stage name already exists" },
         { status: 409 }
       );
     }
@@ -140,6 +230,14 @@ export async function PUT(request) {
 
 export async function DELETE(request) {
   try {
+    const admin = await requireAdmin(request);
+    if (!admin) {
+      return NextResponse.json(
+        { success: false, error: "Only Admin can delete Lead Stages." },
+        { status: 403 }
+      );
+    }
+
     await initDatabase();
     const db = getDbPool();
     const { searchParams } = new URL(request.url);
@@ -152,6 +250,7 @@ export async function DELETE(request) {
       );
     }
 
+    await db.query("DELETE FROM lead_sub_stages WHERE stage_id = ?", [id]);
     await db.query("DELETE FROM lead_statuses WHERE id = ?", [id]);
     return NextResponse.json({ success: true });
   } catch (error) {

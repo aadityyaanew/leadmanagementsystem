@@ -38,6 +38,7 @@ import { LeadRevenueTab } from "./LeadRevenueTab";
 import { LeadWhatsAppChatTab } from "../whatsapp/LeadWhatsAppChatTab";
 import { LeadSalesPitchTab } from "./LeadSalesPitchTab";
 import { TransferLeadModal } from "./TransferLeadModal";
+import { UpdateLeadStageModal } from "./UpdateLeadStageModal";
 import {
   LEAD_STATUSES,
   STATUS_COLOR_PRESETS,
@@ -143,6 +144,7 @@ export function DesktopLeadDetailView({
     Boolean(session?.allow_sales_pitch);
   const [lockedLeadIds, setLockedLeadIds] = useState({});
   const [transferModalOpen, setTransferModalOpen] = useState(false);
+  const [stageModalOpen, setStageModalOpen] = useState(false);
   const isRevenueLocked =
     Number(lead?.revenue_locked) === 1 || Boolean(lockedLeadIds[lead?.id]);
   const isStatusLocked = isRevenueLocked && currentRoleKey !== "ADMIN";
@@ -163,8 +165,9 @@ export function DesktopLeadDetailView({
   // Note form
   const [newNoteText, setNewNoteText] = useState("");
 
-  // Status update note/remark flow (mandatory for Counsellor, optional for Unit Head)
+  // Lead Stage & mandatory Sub-Stage update flow
   const [pendingStatus, setPendingStatus] = useState(null);
+  const [pendingSubStage, setPendingSubStage] = useState("");
   const [statusNote, setStatusNote] = useState("");
   const [statusNoteError, setStatusNoteError] = useState("");
 
@@ -214,8 +217,18 @@ export function DesktopLeadDetailView({
           id: st.name,
           label: st.name,
           adminOnly: Boolean(st.admin_only),
+          subStages: Array.isArray(st.sub_stages) ? st.sub_stages : [],
         }))
-      : Object.values(LEAD_STATUSES);
+      : Object.values(LEAD_STATUSES).map((s) => ({ ...s, subStages: [] }));
+
+  const pendingStageObj = pendingStatus
+    ? effectiveStatuses.find(
+        (s) => String(s.id).toLowerCase() === String(pendingStatus).toLowerCase()
+      )
+    : null;
+  const pendingSubStageOptions = Array.isArray(pendingStageObj?.subStages)
+    ? pendingStageObj.subStages
+    : [];
 
   const statusObj =
     effectiveStatuses.find(
@@ -577,100 +590,47 @@ export function DesktopLeadDetailView({
 
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block text-[11px] text-slate-500">Status</label>
-                    {isStatusLocked && (
+                    <label className="block text-[11px] text-slate-500">Lead Stage &amp; Sub-Stage</label>
+                    {isStatusLocked ? (
                       <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                         Locked
                       </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setStageModalOpen(true)}
+                        className="text-[10px] font-semibold text-[#8B1E1E] hover:underline cursor-pointer"
+                      >
+                        Update Stage
+                      </button>
                     )}
                   </div>
-                  <select
+                  <button
+                    type="button"
                     disabled={isStatusLocked}
-                    value={pendingStatus ?? (lead.status || "New Lead")}
-                    onChange={(e) => {
-                      if (isStatusLocked) return;
-                      const next = e.target.value;
-                      if (next === lead.status) {
-                        setPendingStatus(null);
-                        setStatusNote("");
-                        setStatusNoteError("");
-                        return;
-                      }
-                      if (currentRoleKey === "ADMIN") {
-                        onStatusChange?.(lead.id, next);
-                      } else {
-                        setPendingStatus(next);
-                        setStatusNote("");
-                        setStatusNoteError("");
-                      }
-                    }}
-                    className="w-full h-8 px-2 rounded-md border border-slate-200 text-xs bg-white outline-none focus:border-[#8B1E1E]"
+                    onClick={() => setStageModalOpen(true)}
+                    className="w-full px-2.5 py-2 rounded-md border border-slate-200 bg-white hover:bg-rose-50 hover:border-rose-200 disabled:opacity-60 disabled:cursor-not-allowed text-left transition-colors cursor-pointer"
                   >
-                    {effectiveStatuses.map((s) => (
-                      <option
-                        key={s.id}
-                        value={s.id}
-                        disabled={Boolean(s.adminOnly && currentRoleKey !== "ADMIN" && lead.status !== s.id)}
-                      >
-                        {s.label}{s.adminOnly ? " (Admin)" : ""}
-                      </option>
-                    ))}
-                  </select>
-
-                  {pendingStatus && (
-                    <div className="mt-2 p-2.5 rounded-lg border border-rose-200 bg-[#FDF2F2]/70 space-y-2">
-                      <label className="block text-[11px] font-semibold text-slate-700">
-                        Note / Remark{" "}
-                        {currentRoleKey === "COUNSELLOR" ? (
-                          <span className="text-red-600">* (Required)</span>
-                        ) : (
-                          <span className="text-slate-400 font-normal">(Optional)</span>
-                        )}
-                      </label>
-                      <textarea
-                        rows={2}
-                        value={statusNote}
-                        onChange={(e) => {
-                          setStatusNote(e.target.value);
-                          if (statusNoteError) setStatusNoteError("");
-                        }}
-                        placeholder={`Add remark for changing status to "${pendingStatus}"...`}
-                        className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs outline-none focus:border-[#8B1E1E] resize-none"
-                      />
-                      {statusNoteError && (
-                        <p className="text-[11px] font-medium text-red-600">{statusNoteError}</p>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800">
+                        <span className={cn("h-2 w-2 rounded-full", statusObj.dot)} />
+                        {lead.status || "New Lead"}
+                      </span>
+                      {!isStatusLocked && (
+                        <span className="text-[10px] font-semibold text-[#8B1E1E]">Change</span>
                       )}
-                      <div className="flex items-center justify-end gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPendingStatus(null);
-                            setStatusNote("");
-                            setStatusNoteError("");
-                          }}
-                          className="px-2.5 py-1 rounded text-[11px] font-medium text-slate-600 hover:bg-white border border-slate-200 cursor-pointer"
-                        >
-                          Cancel
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (currentRoleKey === "COUNSELLOR" && !statusNote.trim()) {
-                              setStatusNoteError("Note/remark is mandatory to update lead status.");
-                              return;
-                            }
-                            onStatusChange?.(lead.id, pendingStatus, statusNote.trim());
-                            setPendingStatus(null);
-                            setStatusNote("");
-                            setStatusNoteError("");
-                          }}
-                          className="px-2.5 py-1 rounded text-[11px] font-semibold text-white bg-[#8B1E1E] hover:bg-[#6D1414] cursor-pointer"
-                        >
-                          Save Status
-                        </button>
-                      </div>
                     </div>
-                  )}
+                    <div className="mt-1 text-[11px] flex items-center gap-1.5">
+                      <span className="text-slate-400">Sub-Stage:</span>
+                      {lead.sub_stage ? (
+                        <span className="px-1.5 py-0.5 rounded bg-rose-50 text-[#8B1E1E] border border-rose-200 font-semibold text-[10px]">
+                          {lead.sub_stage}
+                        </span>
+                      ) : (
+                        <span className="text-slate-400 italic text-[10px]">Not set</span>
+                      )}
+                    </div>
+                  </button>
                 </div>
 
                 {(() => {
@@ -1254,6 +1214,15 @@ export function DesktopLeadDetailView({
         unitOptions={unitOptions}
         rawCounsellors={rawCounsellors}
         onConfirmTransfer={onTransferLead}
+      />
+
+      <UpdateLeadStageModal
+        open={stageModalOpen}
+        onClose={() => setStageModalOpen(false)}
+        lead={lead}
+        statusOptions={effectiveStatuses}
+        currentRoleKey={currentRoleKey}
+        onConfirm={onStatusChange}
       />
     </div>
   );

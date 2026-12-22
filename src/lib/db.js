@@ -215,6 +215,7 @@ export async function initDatabase() {
   await safeAddColumn("leads", "counsellor_id INT DEFAULT NULL");
   await safeAddColumn("leads", "is_masked TINYINT(1) DEFAULT 0");
   await safeAddColumn("leads", "reminder_sent_at DATETIME DEFAULT NULL");
+  await safeAddColumn("leads", "sub_stage VARCHAR(128) DEFAULT NULL");
   await safeAddColumn("users", "mask_contact TINYINT(1) DEFAULT 0");
   await safeAddColumn("users", "can_access_payout TINYINT(1) DEFAULT 0");
   await safeAddColumn("users", "performance_tracking TINYINT(1) DEFAULT 0");
@@ -261,6 +262,19 @@ export async function initDatabase() {
   `);
 
   await db.query(`
+    CREATE TABLE IF NOT EXISTS lead_sub_stages (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      stage_id INT NOT NULL,
+      name VARCHAR(128) NOT NULL,
+      sort_order INT DEFAULT 0,
+      is_active TINYINT(1) DEFAULT 1,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY uniq_stage_sub (stage_id, name),
+      INDEX idx_sub_stage_stage (stage_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  `);
+
+  await db.query(`
     CREATE TABLE IF NOT EXISTS lead_statuses (
       id INT AUTO_INCREMENT PRIMARY KEY,
       name VARCHAR(100) NOT NULL UNIQUE,
@@ -299,6 +313,37 @@ export async function initDatabase() {
     }
   } catch (seedErr) {
     console.warn("Notice: could not seed default lead_statuses:", seedErr.message);
+  }
+
+  try {
+    const [[subCount]] = await db.query("SELECT COUNT(*) as count FROM lead_sub_stages");
+    if (Number(subCount?.count || 0) === 0) {
+      const [allStages] = await db.query("SELECT id, name FROM lead_statuses");
+      const defaultSubMap = {
+        "New Lead": ["Uncontacted", "Fresh Inquiry", "Callback Scheduled"],
+        "Hot": ["Ready to Enroll", "Fee Shared", "EMI Discussion", "Documents Pending"],
+        "Warm": ["Brochure Shared", "Comparing Universities", "Discussing with Family", "Follow-up Scheduled"],
+        "Cold": ["Budget Issue", "No Immediate Plan", "Not Responsive"],
+        "Attempting to call": ["Ringing / No Answer", "Switch Off", "Busy / Call Back", "Wrong Number"],
+        "Follow up for Next Batch": ["Next Intake", "Awaiting Final Results", "Financial Planning"],
+        "Registration Paid": ["KYC Pending", "Enrollment Form Pending", "Verified"],
+        "Fees Collected": ["Full Fee Paid", "Semester Fee Paid", "Loan Disbursed"],
+        "Admission Approved": ["Offer Letter Issued", "Enrolled & Confirmed"],
+        "Dropped Not Interested": ["Joined Competitor", "Not Eligible", "No Requirement", "Invalid Lead"],
+        "Closed Lost": ["Fee Too High", "Location / Mode Issue", "Lost to Competitor", "Unreachable"],
+      };
+      for (const st of allStages) {
+        const subs = defaultSubMap[st.name] || ["General"];
+        for (let i = 0; i < subs.length; i++) {
+          await db.query(
+            "INSERT IGNORE INTO lead_sub_stages (stage_id, name, sort_order) VALUES (?, ?, ?)",
+            [st.id, subs[i], i + 1]
+          );
+        }
+      }
+    }
+  } catch (subErr) {
+    console.warn("Notice: could not seed default lead_sub_stages:", subErr.message);
   }
 
       await reconcileRecordsWithAdmin(db);

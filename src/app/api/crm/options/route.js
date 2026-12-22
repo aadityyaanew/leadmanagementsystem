@@ -60,7 +60,23 @@ export async function GET() {
       const [statusRows] = await db.query(
         "SELECT id, name, description, color_key, admin_only, sort_order FROM lead_statuses WHERE is_active = 1 ORDER BY sort_order ASC, id ASC"
       );
-      statuses = statusRows;
+      let subRows = [];
+      try {
+        const [subs] = await db.query(
+          "SELECT id, stage_id, name, sort_order FROM lead_sub_stages WHERE is_active = 1 ORDER BY sort_order ASC, id ASC"
+        );
+        subRows = subs;
+      } catch {}
+      const subMap = new Map();
+      for (const s of subRows) {
+        const sid = Number(s.stage_id);
+        if (!subMap.has(sid)) subMap.set(sid, []);
+        subMap.get(sid).push(s);
+      }
+      statuses = statusRows.map((st) => ({
+        ...st,
+        sub_stages: subMap.get(Number(st.id)) || [],
+      }));
     } catch (err) {
       console.warn("Could not fetch lead_statuses:", err.message);
     }
