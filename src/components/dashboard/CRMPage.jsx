@@ -1054,38 +1054,45 @@ export function CRMPage({ embedded = false }) {
           <div className="flex items-center gap-1.5 flex-wrap text-xs">
             <Calendar className="h-3.5 w-3.5 text-[#8B1E1E] shrink-0" />
             <span className="font-semibold text-slate-700 mr-1">Date Range:</span>
-            <button
-              type="button"
-              onClick={() => applyQuickDateRange("ALL")}
-              className={`px-2 py-1 rounded-md border text-[11px] font-medium cursor-pointer ${
-                !metricDateFrom && !metricDateTo
+          {(() => {
+            const now = new Date();
+            const toIso = (d) =>
+              `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+            const todayIso = toIso(now);
+            const sevenDaysAgo = new Date(now);
+            sevenDaysAgo.setDate(now.getDate() - 6);
+            const sevenDaysIso = toIso(sevenDaysAgo);
+            const monthStartIso = toIso(new Date(now.getFullYear(), now.getMonth(), 1));
+
+            const isAll = !metricDateFrom && !metricDateTo;
+            const isToday = metricDateFrom === todayIso && metricDateTo === todayIso;
+            const is7D = metricDateFrom === sevenDaysIso && metricDateTo === todayIso;
+            const isMonth = metricDateFrom === monthStartIso && metricDateTo === todayIso;
+
+            const btnCls = (active) =>
+              `px-2 py-1 rounded-md border text-[11px] font-medium cursor-pointer transition-colors ${
+                active
                   ? "bg-[#8B1E1E] text-white border-[#8B1E1E]"
                   : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
-              }`}
-            >
-              All Time
-            </button>
-            <button
-              type="button"
-              onClick={() => applyQuickDateRange("TODAY")}
-              className="px-2 py-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-medium text-slate-600 cursor-pointer"
-            >
-              Today
-            </button>
-            <button
-              type="button"
-              onClick={() => applyQuickDateRange("7D")}
-              className="px-2 py-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-medium text-slate-600 cursor-pointer"
-            >
-              Last 7 Days
-            </button>
-            <button
-              type="button"
-              onClick={() => applyQuickDateRange("MONTH")}
-              className="px-2 py-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-medium text-slate-600 cursor-pointer"
-            >
-              This Month
-            </button>
+              }`;
+
+            return (
+              <>
+                <button type="button" onClick={() => applyQuickDateRange("ALL")} className={btnCls(isAll)}>
+                  All Time
+                </button>
+                <button type="button" onClick={() => applyQuickDateRange("TODAY")} className={btnCls(isToday)}>
+                  Today
+                </button>
+                <button type="button" onClick={() => applyQuickDateRange("7D")} className={btnCls(is7D)}>
+                  Last 7 Days
+                </button>
+                <button type="button" onClick={() => applyQuickDateRange("MONTH")} className={btnCls(isMonth)}>
+                  This Month
+                </button>
+              </>
+            );
+          })()}
           </div>
           <div className="flex items-center gap-1.5 flex-wrap text-xs">
             <input
