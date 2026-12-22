@@ -35,7 +35,7 @@ export function WhatsAppSettingsView() {
 
   const [tplForm, setTplForm] = useState({
     name: "",
-    language: "en",
+    language: "en_US",
     category: "UTILITY",
     body_text: "",
   });
@@ -129,8 +129,22 @@ export function WhatsAppSettingsView() {
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.error || "Failed to save template");
       setTemplates(data.templates || []);
-      setTplForm({ name: "", language: "en", category: "UTILITY", body_text: "" });
+      setTplForm({ name: "", language: "en_US", category: "UTILITY", body_text: "" });
       addToast({ title: "Template Added", description: "Template saved for CRM chat selector.", type: "success" });
+    } catch (err) {
+      addToast({ title: "Error", description: err.message, type: "error" });
+    }
+  };
+
+  const handleDeleteTemplate = async (id, name) => {
+    try {
+      const res = await fetch(`/api/whatsapp/templates?id=${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || "Failed to delete template");
+      setTemplates(data.templates || []);
+      addToast({ title: "Template Deleted", description: `Removed template "${name}".`, type: "success" });
     } catch (err) {
       addToast({ title: "Error", description: err.message, type: "error" });
     }
@@ -287,15 +301,27 @@ export function WhatsAppSettingsView() {
           </button>
         </div>
 
-        <form onSubmit={handleAddTemplate} className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs">
+        <form onSubmit={handleAddTemplate} className="grid grid-cols-1 sm:grid-cols-6 gap-2.5 bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs">
           <input
             type="text"
             value={tplForm.name}
             onChange={(e) => setTplForm((p) => ({ ...p, name: e.target.value }))}
-            placeholder="template_name"
-            className="h-9 px-2.5 rounded-lg border border-slate-200 bg-white font-mono"
+            placeholder="template_name (e.g. hello_world)"
+            className="h-9 px-2.5 rounded-lg border border-slate-200 bg-white font-mono sm:col-span-2"
             required
           />
+          <select
+            value={tplForm.language}
+            onChange={(e) => setTplForm((p) => ({ ...p, language: e.target.value }))}
+            className="h-9 px-2.5 rounded-lg border border-slate-200 bg-white font-mono"
+            title="Template language code (must match Meta exactly)"
+          >
+            <option value="en_US">en_US</option>
+            <option value="en">en</option>
+            <option value="en_GB">en_GB</option>
+            <option value="en_IN">en_IN</option>
+            <option value="hi">hi</option>
+          </select>
           <select
             value={tplForm.category}
             onChange={(e) => setTplForm((p) => ({ ...p, category: e.target.value }))}
@@ -315,7 +341,7 @@ export function WhatsAppSettingsView() {
           />
           <button
             type="submit"
-            className="inline-flex items-center justify-center gap-1 h-9 px-3 rounded-lg bg-[#8B1E1E] text-white font-semibold hover:bg-[#6d1414] cursor-pointer sm:col-span-4"
+            className="inline-flex items-center justify-center gap-1 h-9 px-3 rounded-lg bg-[#8B1E1E] text-white font-semibold hover:bg-[#6d1414] cursor-pointer sm:col-span-6"
           >
             <Plus className="h-3.5 w-3.5" /> Register Template Entry
           </button>
@@ -341,6 +367,13 @@ export function WhatsAppSettingsView() {
                   </div>
                   <p className="text-slate-600 mt-1">{t.body_text}</p>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => handleDeleteTemplate(t.id, t.name)}
+                  className="px-2.5 py-1 rounded-lg border border-red-200 text-red-600 text-[11px] font-semibold hover:bg-red-50 cursor-pointer"
+                >
+                  Delete
+                </button>
               </div>
             ))
           )}
