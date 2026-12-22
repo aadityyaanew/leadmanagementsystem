@@ -50,7 +50,11 @@ export async function GET(request) {
 
     let cQuery = `
       SELECT u.id, u.name, u.employee_id, u.unit_id, u.performance_tracking,
-             un.name AS unit_name, uh.name AS unit_head_name
+             un.name AS unit_name,
+             COALESCE(
+               uh.name,
+               (SELECT u2.name FROM users u2 WHERE u2.unit_id = u.unit_id AND u2.role = 'UnitHead' AND u2.is_active = 1 ORDER BY u2.id ASC LIMIT 1)
+             ) AS unit_head_name
       FROM users u
       LEFT JOIN units un ON u.unit_id = un.id
       LEFT JOIN users uh ON un.head_user_id = uh.id
