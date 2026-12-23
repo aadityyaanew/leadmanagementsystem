@@ -692,6 +692,10 @@ export function CRMPage({ embedded = false }) {
         return;
       }
 
+      const useSelfBucket =
+        currentRoleKey === "UNIT_HEAD" &&
+        importMode === "distribute" &&
+        importTargetType === "self";
       const canSelectTeamMembers =
         currentRoleKey === "ADMIN" || currentRoleKey === "UNIT_HEAD";
       const useCounsellorsOnly =
@@ -705,7 +709,13 @@ export function CRMPage({ embedded = false }) {
         return;
       }
 
-      const targetUnitsList = useCounsellorsOnly
+      if (useSelfBucket && !session?.id) {
+        addToast({ title: "Account Error", description: "Unable to resolve your user ID for My Bucket upload.", type: "error" });
+        setIsImporting(false);
+        return;
+      }
+
+      const targetUnitsList = useCounsellorsOnly || useSelfBucket
         ? currentRoleKey === "ADMIN"
           ? []
           : [session?.unit_id || importUnit || availableUnits[0]?.id].filter(Boolean)
@@ -713,7 +723,7 @@ export function CRMPage({ embedded = false }) {
         ? selectedImportUnits
         : [session?.unit_id || importUnit || availableUnits[0]?.id].filter(Boolean);
 
-      if (!useCounsellorsOnly && targetUnitsList.length === 0) {
+      if (!useCounsellorsOnly && !useSelfBucket && targetUnitsList.length === 0) {
         addToast({ title: "Unit Required", description: "Please select at least one target unit for import.", type: "error" });
         setIsImporting(false);
         return;
@@ -734,7 +744,11 @@ export function CRMPage({ embedded = false }) {
         unitIdentifier: targetUnitsList[0] || null,
         unitIdentifiers: targetUnitsList,
         mode: importMode,
-        counsellorIds: useCounsellorsOnly ? selectedImportCounsellors : [],
+        counsellorIds: useSelfBucket
+          ? [session.id]
+          : useCounsellorsOnly
+          ? selectedImportCounsellors
+          : [],
         counsellorNames: [],
       });
 
@@ -1070,7 +1084,7 @@ export function CRMPage({ embedded = false }) {
                 <label className="block text-xs font-semibold text-slate-700">
                   Distribute To
                 </label>
-                <div className="grid grid-cols-2 gap-2">
+                <div className={`grid gap-2 ${currentRoleKey === "UNIT_HEAD" ? "grid-cols-3" : "grid-cols-2"}`}>
                   <button
                     type="button"
                     onClick={() => setImportTargetType("unit")}
@@ -1093,11 +1107,31 @@ export function CRMPage({ embedded = false }) {
                   >
                     {currentRoleKey === "ADMIN" ? "Specific Counsellors" : "Team Members"}
                   </button>
+                  {currentRoleKey === "UNIT_HEAD" && (
+                    <button
+                      type="button"
+                      onClick={() => setImportTargetType("self")}
+                      className={`py-2 px-3 rounded-xl border text-xs font-semibold transition-all ${
+                        importTargetType === "self"
+                          ? "bg-rose-50 border-[#8B1E1E] text-[#8B1E1E]"
+                          : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
+                      }`}
+                    >
+                      My Bucket
+                    </button>
+                  )}
                 </div>
               </div>
             )}
 
-            {(currentRoleKey === "ADMIN" || currentRoleKey === "UNIT_HEAD") && importMode === "distribute" && importTargetType === "counsellors" ? (
+            {currentRoleKey === "UNIT_HEAD" && importMode === "distribute" && importTargetType === "self" ? (
+              <div className="p-3 bg-purple-50 rounded-xl border border-purple-200 text-xs text-purple-900">
+                <p className="font-semibold">Assign All Leads to Your Bucket ({session?.name || "You"})</p>
+                <p className="text-[11px] text-purple-700 mt-0.5">
+                  Every new lead in this CSV will be assigned directly to you instead of rotating across the unit.
+                </p>
+              </div>
+            ) : (currentRoleKey === "ADMIN" || currentRoleKey === "UNIT_HEAD") && importMode === "distribute" && importTargetType === "counsellors" ? (
               <div>
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="block text-xs font-semibold text-slate-700">

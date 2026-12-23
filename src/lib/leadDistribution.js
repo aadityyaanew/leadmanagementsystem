@@ -764,7 +764,11 @@ export async function distributeBulkLeads({
   }
 
   const isDistribute = mode === "distribute";
-  const rrEnabled = targetUnits.length > 0
+  const hasExplicitAssignees =
+    selectedCounsellorIds.length > 0 || selectedCounsellors.length > 0;
+  const rrEnabled = hasExplicitAssignees
+    ? true
+    : targetUnits.length > 0
     ? targetUnits.some((u) => Boolean(u.round_robin_enabled))
     : true;
 
