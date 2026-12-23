@@ -214,7 +214,7 @@ export function CRMPage({ embedded = false }) {
         }
       })
       .catch(() => {});
-    fetch("/api/crm/options")
+    fetch("/api/crm/options", { cache: "no-store" })
       .then((res) => res.json())
       .then((data) => {
         if (isMounted && data.success) {
@@ -234,11 +234,25 @@ export function CRMPage({ embedded = false }) {
   useEffect(() => {
     if (!importFile) return;
     let isMounted = true;
-    fetch("/api/crm/options")
+    fetch("/api/crm/options", { cache: "no-store" })
       .then((res) => res.json())
       .then((data) => {
-        if (isMounted && data.success && Array.isArray(data.rawCounsellors)) {
-          setAvailableCounsellors(data.rawCounsellors);
+        if (isMounted && data.success) {
+          if (Array.isArray(data.rawCounsellors)) {
+            setAvailableCounsellors(data.rawCounsellors);
+          }
+          if (Array.isArray(data.sources)) {
+            setAvailableSources(data.sources);
+            setImportSource((prev) => (prev && data.sources.includes(prev) ? prev : data.sources[0] || ""));
+          }
+        }
+      })
+      .catch(() => {});
+    fetch("/api/admin/units", { cache: "no-store" })
+      .then((res) => res.json())
+      .then((data) => {
+        if (isMounted && data.success && Array.isArray(data.units)) {
+          setAvailableUnits(data.units);
         }
       })
       .catch(() => {});
