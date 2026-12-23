@@ -332,6 +332,20 @@ async function recordDuplicateOnPrimaryLead({
         }${extraInfo}`,
         actor,
         source: sourceLabel,
+        recaptureDetails: {
+          name: incomingLead?.name || primaryLead.name || "",
+          email: incomingLead?.email || primaryLead.email || "",
+          mobile: incomingLead?.mobile || primaryLead.mobile || "",
+          course: incomingLead?.course || primaryLead.course || "",
+          college: incomingLead?.college || primaryLead.college || "",
+          websiteUrl:
+            incomingLead?.pageUrl ||
+            incomingLead?.websiteUrl ||
+            incomingLead?.url ||
+            "",
+          source: sourceLabel,
+          matchType,
+        },
       };
 
   primaryTimeline.unshift(newEvent);

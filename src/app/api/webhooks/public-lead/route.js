@@ -64,6 +64,7 @@ export async function POST(request) {
       college,
       course,
       source,
+      pageUrl,
       status: "New Lead",
       punchDate: new Date().toISOString(),
       notes: noteParts.length

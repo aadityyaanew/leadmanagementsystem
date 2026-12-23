@@ -1363,6 +1363,51 @@ export function LeadDetailsSheet({
                       <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
                         {item.detail}
                       </p>
+                      {item.recaptureDetails && (
+                        <div className="mt-2 overflow-x-auto rounded-lg border border-orange-200 bg-orange-50/40">
+                          <table className="w-full text-left text-[11px] border-collapse">
+                            <thead className="bg-orange-100/70 text-orange-900">
+                              <tr>
+                                <th className="px-2.5 py-1 font-semibold border-b border-orange-200 whitespace-nowrap">Name</th>
+                                <th className="px-2.5 py-1 font-semibold border-b border-orange-200 whitespace-nowrap">Phone</th>
+                                <th className="px-2.5 py-1 font-semibold border-b border-orange-200 whitespace-nowrap">Email</th>
+                                <th className="px-2.5 py-1 font-semibold border-b border-orange-200 whitespace-nowrap">University</th>
+                                <th className="px-2.5 py-1 font-semibold border-b border-orange-200 whitespace-nowrap">Course</th>
+                                <th className="px-2.5 py-1 font-semibold border-b border-orange-200 whitespace-nowrap">Website URL</th>
+                                <th className="px-2.5 py-1 font-semibold border-b border-orange-200 whitespace-nowrap">Source</th>
+                              </tr>
+                            </thead>
+                            <tbody className="bg-white text-slate-700">
+                              <tr>
+                                <td className="px-2.5 py-1.5 whitespace-nowrap font-medium text-slate-900">{item.recaptureDetails.name || "—"}</td>
+                                <td className="px-2.5 py-1.5 whitespace-nowrap font-mono">{item.recaptureDetails.mobile || "—"}</td>
+                                <td className="px-2.5 py-1.5 whitespace-nowrap">{item.recaptureDetails.email || "—"}</td>
+                                <td className="px-2.5 py-1.5 whitespace-nowrap">{item.recaptureDetails.college || "—"}</td>
+                                <td className="px-2.5 py-1.5 whitespace-nowrap">{item.recaptureDetails.course || "—"}</td>
+                                <td className="px-2.5 py-1.5 max-w-[180px] truncate">
+                                  {item.recaptureDetails.websiteUrl ? (
+                                    /^https?:\/\//i.test(item.recaptureDetails.websiteUrl) ? (
+                                      <a
+                                        href={item.recaptureDetails.websiteUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="text-[#8B1E1E] underline"
+                                      >
+                                        {item.recaptureDetails.websiteUrl}
+                                      </a>
+                                    ) : (
+                                      item.recaptureDetails.websiteUrl
+                                    )
+                                  ) : (
+                                    "—"
+                                  )}
+                                </td>
+                                <td className="px-2.5 py-1.5 whitespace-nowrap">{item.recaptureDetails.source || item.source || "—"}</td>
+                              </tr>
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
                     </div>
                   </div>
                 ))}

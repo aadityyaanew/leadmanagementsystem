@@ -92,6 +92,7 @@ export async function POST(request) {
       college: String(body.college || body.university || "").trim() || null,
       center: body.center ? String(body.center).trim() : null,
       source: resolvedSource,
+      pageUrl: String(body.pageUrl || body.websiteUrl || body.url || "").trim(),
       status: "New Lead",
       punchDate: body.createdAt || body.submittedAt || new Date().toISOString(),
       notes: buildInitialNotes(body),

@@ -185,6 +185,9 @@ export function DesktopLeadDetailView({
       if (activityFilter === "email") {
         return ev.source === "SMTP Email" || title.includes("email");
       }
+      if (activityFilter === "recaptured") {
+        return Boolean(ev.recaptureDetails) || title.includes("re-captured") || title.includes("recaptured");
+      }
       if (activityFilter === "website") {
         return (
           ev.source === "Website Tracker" ||
@@ -900,6 +903,7 @@ export function DesktopLeadDetailView({
                     <option value="status">Status Changes</option>
                     <option value="notes">Notes</option>
                     <option value="email">Emails Sent</option>
+                    <option value="recaptured">Recaptured Leads</option>
                     <option value="website">Website Activity</option>
                   </select>
 
@@ -942,6 +946,66 @@ export function DesktopLeadDetailView({
                                     <p className="text-xs text-slate-600 mt-1 whitespace-pre-wrap leading-relaxed">
                                       {ev.detail}
                                     </p>
+                                  )}
+                                  {ev.recaptureDetails && (
+                                    <div className="mt-3 overflow-x-auto rounded-lg border border-orange-200 bg-orange-50/40">
+                                      <table className="w-full text-left text-xs border-collapse">
+                                        <thead className="bg-orange-100/70 text-orange-900">
+                                          <tr>
+                                            <th className="px-3 py-1.5 font-semibold border-b border-orange-200 whitespace-nowrap">Name</th>
+                                            <th className="px-3 py-1.5 font-semibold border-b border-orange-200 whitespace-nowrap">Phone Number</th>
+                                            <th className="px-3 py-1.5 font-semibold border-b border-orange-200 whitespace-nowrap">Email</th>
+                                            <th className="px-3 py-1.5 font-semibold border-b border-orange-200 whitespace-nowrap">University</th>
+                                            <th className="px-3 py-1.5 font-semibold border-b border-orange-200 whitespace-nowrap">Course</th>
+                                            <th className="px-3 py-1.5 font-semibold border-b border-orange-200 whitespace-nowrap">Website URL</th>
+                                            <th className="px-3 py-1.5 font-semibold border-b border-orange-200 whitespace-nowrap">Source</th>
+                                          </tr>
+                                        </thead>
+                                        <tbody className="bg-white text-slate-700">
+                                          <tr>
+                                            <td className="px-3 py-2 whitespace-nowrap font-medium text-slate-900">
+                                              {ev.recaptureDetails.name || "—"}
+                                            </td>
+                                            <td className="px-3 py-2 whitespace-nowrap font-mono">
+                                              {ev.recaptureDetails.mobile || "—"}
+                                            </td>
+                                            <td className="px-3 py-2 whitespace-nowrap">
+                                              {ev.recaptureDetails.email || "—"}
+                                            </td>
+                                            <td className="px-3 py-2 whitespace-nowrap">
+                                              {ev.recaptureDetails.college || "—"}
+                                            </td>
+                                            <td className="px-3 py-2 whitespace-nowrap">
+                                              {ev.recaptureDetails.course || "—"}
+                                            </td>
+                                            <td className="px-3 py-2 max-w-[220px] truncate">
+                                              {ev.recaptureDetails.websiteUrl ? (
+                                                /^https?:\/\//i.test(ev.recaptureDetails.websiteUrl) ? (
+                                                  <a
+                                                    href={ev.recaptureDetails.websiteUrl}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="text-[#8B1E1E] underline hover:opacity-80"
+                                                    title={ev.recaptureDetails.websiteUrl}
+                                                  >
+                                                    {ev.recaptureDetails.websiteUrl}
+                                                  </a>
+                                                ) : (
+                                                  ev.recaptureDetails.websiteUrl
+                                                )
+                                              ) : (
+                                                "—"
+                                              )}
+                                            </td>
+                                            <td className="px-3 py-2 whitespace-nowrap">
+                                              <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-orange-100 text-orange-800 text-[11px] font-semibold">
+                                                {ev.recaptureDetails.source || ev.source || "—"}
+                                              </span>
+                                            </td>
+                                          </tr>
+                                        </tbody>
+                                      </table>
+                                    </div>
                                   )}
                                   <div className="text-[11px] text-slate-400 mt-2 flex items-center gap-2">
                                     <span>Added by {ev.actor || "System"}</span>
