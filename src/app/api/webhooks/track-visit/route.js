@@ -294,7 +294,7 @@ async function findAndLinkLead(db, { visitorId, leadId, phone, email }) {
     const [byPhone] = await db.query(
       `SELECT id, name, timeline, visitor_id
        FROM leads
-       WHERE RIGHT(REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(mobile, ''), '+', ''), ' ', ''), '-', ''), '(', ''), 10) = ?
+       WHERE RIGHT(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(mobile, ''), '+', ''), ' ', ''), '-', ''), '(', ''), ')', ''), 10) = ?
        ORDER BY punchDate DESC
        LIMIT 1`,
       [phone10]
@@ -313,13 +313,91 @@ async function findAndLinkLead(db, { visitorId, leadId, phone, email }) {
   }
 
   // Persist visitor_id onto the matched lead for instant future tracking
-  if (matched && visitorId && matched.visitor_id !== visitorId) {
+  const newlyLinked = Boolean(
+    matched && visitorId && matched.visitor_id !== visitorId
+  );
+  if (newlyLinked) {
     await db
       .query("UPDATE leads SET visitor_id = ? WHERE id = ?", [visitorId, matched.id])
       .catch(() => {});
   }
 
-  return matched;
+  return matched ? { ...matched, newlyLinked } : null;
+}
+
+/**
+ * Backfills recent prior visits from `website_visits` into the lead's timeline
+ * so pages browsed BEFORE form submission also appear in Lead Activity History.
+ */
+async function backfillVisitsToLeadTimeline(db, lead, visitorId) {
+  if (!lead?.id || !visitorId) return;
+
+  const [visits] = await db.query(
+    `SELECT page_path, channel, source, device_type, created_at
+     FROM website_visits
+     WHERE visitor_id = ?
+     ORDER BY created_at DESC
+     LIMIT 30`,
+    [visitorId]
+  );
+
+  if (!Array.isArray(visits) || visits.length === 0) return;
+
+  let timeline = [];
+  try {
+    timeline = Array.isArray(lead.timeline)
+      ? [...lead.timeline]
+      : typeof lead.timeline === "string"
+      ? JSON.parse(lead.timeline || "[]")
+      : [];
+  } catch {
+    timeline = [];
+  }
+
+  let added = 0;
+  for (const visit of visits) {
+    const pagePath = cleanStr(visit.page_path || "/", 512) || "/";
+    const visitMs = new Date(visit.created_at || Date.now()).getTime();
+    if (Number.isNaN(visitMs)) continue;
+
+    const alreadyLogged = timeline.some((ev) => {
+      if (!ev || ev.source !== "Website Tracker") return false;
+      if (ev.pagePath !== pagePath) return false;
+      const evMs = new Date(ev.date || 0).getTime();
+      return !Number.isNaN(evMs) && Math.abs(evMs - visitMs) < 60_000;
+    });
+    if (alreadyLogged) continue;
+
+    const viaPart =
+      visit.channel && visit.channel !== "Direct"
+        ? ` · Via ${visit.channel} (${visit.source})`
+        : "";
+
+    timeline.push({
+      date: new Date(visitMs).toISOString(),
+      event: describePageVisit(pagePath),
+      detail: `Viewed ${pagePath}${viaPart} · ${visit.device_type || "Desktop"}`,
+      actor: lead.name || "Lead",
+      source: "Website Tracker",
+      pagePath,
+    });
+    added++;
+  }
+
+  if (added === 0) return;
+
+  timeline.sort(
+    (a, b) => new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime()
+  );
+  if (timeline.length > 200) {
+    timeline = timeline.slice(0, 200);
+  }
+
+  lead.timeline = timeline;
+  await db.query("UPDATE leads SET timeline = ? WHERE id = ?", [
+    JSON.stringify(timeline),
+    lead.id,
+  ]);
 }
 
 /**
@@ -424,6 +502,13 @@ export async function POST(request) {
     // Identify-only ping (links visitorId to existing lead right after form submission)
     if (action === "identify") {
       const lead = await findAndLinkLead(db, { visitorId, leadId, phone, email });
+      if (lead) {
+        try {
+          await backfillVisitsToLeadTimeline(db, lead, visitorId);
+        } catch (backfillErr) {
+          console.warn("Lead visit backfill notice:", backfillErr.message);
+        }
+      }
       return NextResponse.json(
         { success: true, linkedLeadId: lead?.id || null },
         { headers: CORS_HEADERS }
@@ -506,6 +591,9 @@ export async function POST(request) {
       });
       if (matchedLead) {
         linkedLeadId = matchedLead.id;
+        if (matchedLead.newlyLinked) {
+          await backfillVisitsToLeadTimeline(db, matchedLead, visitorId);
+        }
         await appendVisitToLeadTimeline(db, matchedLead, {
           pagePath,
           pageTitle,
