@@ -391,21 +391,30 @@ export function useLeads() {
 
       setLeads((prev) => prev.map((item) => (item.id === id ? mergedLead : item)));
 
-      // API call to MySQL
+      // API call to MySQL (only send changed fields + timeline to avoid overwriting read-only columns)
       try {
-        await fetch("/api/leads", {
+        const res = await fetch("/api/leads", {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             id,
-            updatedFields: mergedLead,
+            updatedFields: {
+              ...updatedFields,
+              timeline: timelineEvents,
+            },
           }),
         });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          console.error("Error updating lead in MySQL:", data.error || res.status);
+          await fetchLeadsFromDb();
+        }
       } catch (err) {
         console.error("Error updating lead in MySQL:", err);
+        await fetchLeadsFromDb();
       }
     },
-    [currentRole]
+    [currentRole, fetchLeadsFromDb]
   );
 
   // Quick update status
@@ -457,7 +466,7 @@ export function useLeads() {
       );
 
       try {
-        await fetch("/api/leads", {
+        const res = await fetch("/api/leads", {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -470,11 +479,17 @@ export function useLeads() {
             },
           }),
         });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          console.error("Error updating lead stage with sub-stage in MySQL:", data.error || res.status);
+          await fetchLeadsFromDb();
+        }
       } catch (err) {
         console.error("Error updating lead stage with sub-stage in MySQL:", err);
+        await fetchLeadsFromDb();
       }
     },
-    [updateLead, currentRole]
+    [updateLead, currentRole, fetchLeadsFromDb]
   );
 
   // Delete lead (persists to MySQL)

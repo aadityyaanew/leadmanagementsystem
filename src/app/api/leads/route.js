@@ -626,7 +626,7 @@ export async function PUT(request) {
 
     // Verify existing lead ownership
     const [existingRows] = await db.query(
-      "SELECT id, name, mobile, email, course, college, source, status, counsellor, center, unit_id FROM leads WHERE id = ? LIMIT 1",
+      "SELECT id, name, mobile, email, course, college, source, status, counsellor, counsellor_id, center, unit_id, revenue_locked FROM leads WHERE id = ? LIMIT 1",
       [id]
     );
     if (existingRows.length === 0) {
@@ -669,10 +669,12 @@ export async function PUT(request) {
 
     // Unit Head restrictions
     if (userRole === "UnitHead") {
-      const { unitIds, counsellorNames } = await getUnitHeadScope(db, userId, session.unit_id);
+      const { unitIds, unitNames, counsellorNames } = await getUnitHeadScope(db, userId, session.unit_id);
       const isLeadInUnit =
         counsellorNames.includes(existingLead.counsellor) ||
-        unitIds.includes(existingLead.unit_id);
+        (existingLead.counsellor_id && Number(existingLead.counsellor_id) === Number(userId)) ||
+        unitIds.includes(existingLead.unit_id) ||
+        (existingLead.center && unitNames.includes(existingLead.center));
       if (!isLeadInUnit) {
         return NextResponse.json({ success: false, error: "Access denied to other unit leads" }, { status: 403 });
       }
@@ -737,11 +739,19 @@ export async function PUT(request) {
     const updates = [];
     const values = [];
 
+    const immutableFields = new Set(["id", "created_at", "updated_at"]);
+    const dateTimeFields = new Set(["punchDate", "reminder_sent_at"]);
     const jsonFields = ["notes", "followUps", "timeline"];
     for (const [key, val] of Object.entries(updatedFields)) {
+      if (immutableFields.has(key)) continue;
       if (jsonFields.includes(key)) {
         updates.push(`\`${key}\` = ?`);
         values.push(JSON.stringify(val));
+      } else if (dateTimeFields.has(key)) {
+        const parsed = val ? new Date(val) : null;
+        if (val && (!parsed || Number.isNaN(parsed.getTime()))) continue;
+        updates.push(`\`${key}\` = ?`);
+        values.push(parsed);
       } else {
         updates.push(`\`${key}\` = ?`);
         values.push(val);
