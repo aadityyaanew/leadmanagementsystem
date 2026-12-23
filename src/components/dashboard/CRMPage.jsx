@@ -260,6 +260,18 @@ export function CRMPage({ embedded = false }) {
     ) || availableUnits[0] || null;
   }, [importUnit, availableUnits]);
 
+  // Team members selectable during CSV import (Admin: all, Unit Head: own unit only)
+  const importableCounsellors = useMemo(() => {
+    if (currentRoleKey === "ADMIN") return availableCounsellors;
+    const myUnitId = session?.unit_id || selectedUnitObj?.id || null;
+    const myUserId = session?.id || null;
+    return availableCounsellors.filter((c) => {
+      if (myUserId && Number(c.id) === Number(myUserId)) return true;
+      if (myUnitId && Number(c.unit_id) === Number(myUnitId)) return true;
+      return false;
+    });
+  }, [currentRoleKey, availableCounsellors, session, selectedUnitObj]);
+
   // Handle Preset card clicks
   const handleSelectPresetFilter = useCallback((presetId) => {
     setPresetFilter((prev) => (prev === presetId ? "ALL" : presetId));
@@ -666,19 +678,23 @@ export function CRMPage({ embedded = false }) {
         return;
       }
 
+      const canSelectTeamMembers =
+        currentRoleKey === "ADMIN" || currentRoleKey === "UNIT_HEAD";
       const useCounsellorsOnly =
-        currentRoleKey === "ADMIN" &&
+        canSelectTeamMembers &&
         importMode === "distribute" &&
         importTargetType === "counsellors";
 
       if (useCounsellorsOnly && selectedImportCounsellors.length === 0) {
-        addToast({ title: "Counsellors Required", description: "Please select at least one counsellor for Round Robin distribution.", type: "error" });
+        addToast({ title: "Counsellors Required", description: "Please select at least one team member for Round Robin distribution.", type: "error" });
         setIsImporting(false);
         return;
       }
 
       const targetUnitsList = useCounsellorsOnly
-        ? []
+        ? currentRoleKey === "ADMIN"
+          ? []
+          : [session?.unit_id || importUnit || availableUnits[0]?.id].filter(Boolean)
         : currentRoleKey === "ADMIN"
         ? selectedImportUnits
         : [session?.unit_id || importUnit || availableUnits[0]?.id].filter(Boolean);
@@ -1437,8 +1453,8 @@ export function CRMPage({ embedded = false }) {
               </select>
             </div>
 
-            {/* Target Unit or Counsellors Selection */}
-            {currentRoleKey === "ADMIN" && importMode === "distribute" && (
+            {/* Target Unit or Team Members Selection */}
+            {(currentRoleKey === "ADMIN" || currentRoleKey === "UNIT_HEAD") && importMode === "distribute" && (
               <div className="space-y-2">
                 <label className="block text-xs font-semibold text-slate-700">
                   Distribute To
@@ -1453,7 +1469,7 @@ export function CRMPage({ embedded = false }) {
                         : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
                     }`}
                   >
-                    Specific Unit
+                    {currentRoleKey === "ADMIN" ? "Specific Unit" : "Whole Unit"}
                   </button>
                   <button
                     type="button"
@@ -1464,22 +1480,39 @@ export function CRMPage({ embedded = false }) {
                         : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
                     }`}
                   >
-                    Specific Counsellors
+                    {currentRoleKey === "ADMIN" ? "Specific Counsellors" : "Team Members"}
                   </button>
                 </div>
               </div>
             )}
 
-            {currentRoleKey === "ADMIN" && importMode === "distribute" && importTargetType === "counsellors" ? (
+            {(currentRoleKey === "ADMIN" || currentRoleKey === "UNIT_HEAD") && importMode === "distribute" && importTargetType === "counsellors" ? (
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Select Counsellors (Round Robin)
-                </label>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Select Team Members (Round Robin)
+                  </label>
+                  {importableCounsellors.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSelectedImportCounsellors(
+                          selectedImportCounsellors.length === importableCounsellors.length
+                            ? []
+                            : importableCounsellors.map((c) => c.id)
+                        )
+                      }
+                      className="text-[11px] font-semibold text-[#8B1E1E] hover:underline"
+                    >
+                      {selectedImportCounsellors.length === importableCounsellors.length ? "Clear All" : "Select All"}
+                    </button>
+                  )}
+                </div>
                 <div className="max-h-40 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 space-y-1.5">
-                  {availableCounsellors.length === 0 ? (
-                    <p className="text-xs text-slate-400">No active counsellors found.</p>
+                  {importableCounsellors.length === 0 ? (
+                    <p className="text-xs text-slate-400">No active team members found.</p>
                   ) : (
-                    availableCounsellors.map((c) => {
+                    importableCounsellors.map((c) => {
                       const checked = selectedImportCounsellors.includes(c.id);
                       const fallbackUnit = availableUnits.find(
                         (u) =>
@@ -1689,10 +1722,12 @@ export function CRMPage({ embedded = false }) {
               onClick={handleConfirmImport}
               disabled={
                 isImporting ||
-                (currentRoleKey === "ADMIN" &&
-                  (importMode === "distribute" && importTargetType === "counsellors"
-                    ? selectedImportCounsellors.length === 0
-                    : selectedImportUnits.length === 0))
+                !importSource.trim() ||
+                ((currentRoleKey === "ADMIN" || currentRoleKey === "UNIT_HEAD") &&
+                importMode === "distribute" &&
+                importTargetType === "counsellors"
+                  ? selectedImportCounsellors.length === 0
+                  : currentRoleKey === "ADMIN" && selectedImportUnits.length === 0)
               }
               className="bg-[#8B1E1E] hover:bg-[#6d1414] text-white"
             >

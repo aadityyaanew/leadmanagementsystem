@@ -251,6 +251,7 @@ export async function POST(request) {
       // If Unit Head, verify target unit belongs to them (default to their own unit if omitted/unmatched)
       let effectiveUnitsList = targetUnitsList;
       let effectiveTargetUnit = targetUnitsList[0] || targetUnit;
+      let effectiveCounsellorIds = session.role === "Admin" ? counsellorIds : [];
       if (session.role === "UnitHead") {
         const { unitIds } = await getUnitHeadScope(db, session.id, session.unit_id);
         if (unitIds.length === 0) {
@@ -262,6 +263,27 @@ export async function POST(request) {
           effectiveTargetUnit = unitIds[0];
           effectiveUnitsList = [unitIds[0]];
         }
+        // Allow Unit Head to distribute to selected team members strictly inside their own unit
+        if (Array.isArray(counsellorIds) && counsellorIds.length > 0) {
+          const cleanIds = counsellorIds.map((id) => Number(id)).filter((id) => Number.isFinite(id) && id > 0);
+          if (cleanIds.length > 0) {
+            const ph = cleanIds.map(() => "?").join(", ");
+            const unitPh = unitIds.map(() => "?").join(", ");
+            const [allowedRows] = await db.query(
+              `SELECT id FROM users
+               WHERE id IN (${ph}) AND is_active = 1
+                 AND (unit_id IN (${unitPh}) OR id = ?)`,
+              [...cleanIds, ...unitIds, session.id]
+            );
+            effectiveCounsellorIds = allowedRows.map((r) => r.id);
+            if (effectiveCounsellorIds.length === 0) {
+              return NextResponse.json(
+                { success: false, error: "Selected team members do not belong to your unit" },
+                { status: 403 }
+              );
+            }
+          }
+        }
       }
 
       const summary = await distributeBulkLeads({
@@ -271,7 +293,7 @@ export async function POST(request) {
         unitIdentifiers: effectiveUnitsList,
         mode,
         actor,
-        counsellorIds: session.role === "Admin" ? counsellorIds : [],
+        counsellorIds: effectiveCounsellorIds,
         counsellorNames: session.role === "Admin" ? counsellorNames : [],
       });
 
