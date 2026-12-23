@@ -156,6 +156,30 @@ export function LeadDetailsSheet({
       .catch(() => {});
   }, []);
 
+  // Track which lead was opened so we log a "Lead Viewed" activity once per open
+  const loggedViewRef = React.useRef("");
+  useEffect(() => {
+    if (!open || !lead?.id) {
+      loggedViewRef.current = "";
+      return;
+    }
+    if (loggedViewRef.current === lead.id) return;
+    loggedViewRef.current = lead.id;
+
+    fetch("/api/leads/view", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ leadId: lead.id }),
+    })
+      .then((res) => res.json().catch(() => ({})))
+      .then((data) => {
+        if (data?.logged && onRefresh) {
+          onRefresh();
+        }
+      })
+      .catch(() => {});
+  }, [open, lead?.id, onRefresh]);
+
   // New follow-up form state
   const [showAddFollowUp, setShowAddFollowUp] = useState(false);
   const [followUpMode, setFollowUpMode] = useState("Phone Call");

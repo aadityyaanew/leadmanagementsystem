@@ -28,6 +28,7 @@ import {
   UserCheck,
   AlertTriangle,
   MessageCircle,
+  Eye,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -87,6 +88,9 @@ function getEventIcon(eventTitle = "") {
   }
   if (lower.includes("email")) {
     return Mail;
+  }
+  if (lower.includes("viewed") || lower.includes("opened")) {
+    return Eye;
   }
   if (lower.includes("note") || lower.includes("form")) {
     return FileText;
@@ -187,6 +191,9 @@ export function DesktopLeadDetailView({
       }
       if (activityFilter === "recaptured") {
         return Boolean(ev.recaptureDetails) || title.includes("re-captured") || title.includes("recaptured");
+      }
+      if (activityFilter === "views") {
+        return ev.source === "Lead Access" || title.includes("lead viewed");
       }
       if (activityFilter === "website") {
         return (
@@ -904,6 +911,7 @@ export function DesktopLeadDetailView({
                     <option value="notes">Notes</option>
                     <option value="email">Emails Sent</option>
                     <option value="recaptured">Recaptured Leads</option>
+                    <option value="views">Lead Views</option>
                     <option value="website">Website Activity</option>
                   </select>
 
