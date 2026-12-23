@@ -681,7 +681,7 @@ export function CRMPage({ embedded = false }) {
         ? []
         : currentRoleKey === "ADMIN"
         ? selectedImportUnits
-        : [importUnit || session?.unit_id || availableUnits[0]?.id].filter(Boolean);
+        : [session?.unit_id || importUnit || availableUnits[0]?.id].filter(Boolean);
 
       if (!useCounsellorsOnly && targetUnitsList.length === 0) {
         addToast({ title: "Unit Required", description: "Please select at least one target unit for import.", type: "error" });

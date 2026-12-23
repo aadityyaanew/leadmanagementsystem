@@ -836,9 +836,23 @@ export async function distributeBulkLeads({
   const now = new Date().toISOString();
 
   for (let i = 0; i < leads.length; i++) {
-    const row = leads[i];
-    const punchDate = row.punchDate ? new Date(row.punchDate) : new Date();
-    const leadId = row.id || `LD-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+    const rawRow = leads[i] || {};
+    const row = {
+      ...rawRow,
+      name: String(rawRow.name || "").trim().slice(0, 255),
+      mobile: String(rawRow.mobile || rawRow.phone || "").trim().slice(0, 32),
+      email: String(rawRow.email || "").trim().slice(0, 255),
+      college: rawRow.college ? String(rawRow.college).trim().slice(0, 255) : null,
+      course: rawRow.course ? String(rawRow.course).trim().slice(0, 255) : null,
+    };
+    if (!row.name && !row.mobile) continue;
+
+    const parsedDate = row.punchDate ? new Date(row.punchDate) : null;
+    const punchDate =
+      parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate : new Date();
+    const leadId =
+      row.id ||
+      `LD-2026-${Date.now().toString(36).toUpperCase().slice(-5)}${Math.floor(100 + Math.random() * 900)}-${i}`;
 
     // 1. Check duplicate — never insert duplicate lead; log on Primary Lead audit trail
     const dupCheck = await checkLeadDuplicate(db, row.mobile, row.email);

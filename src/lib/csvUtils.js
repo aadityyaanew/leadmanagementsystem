@@ -51,6 +51,35 @@ export function exportLeadsToCSV(leads, filename) {
 // ─── Import ──────────────────────────────────────────────────────────────────
 
 /**
+ * Properly parses a single RFC-4180 CSV line (handles quoted commas, escaped
+ * quotes, spaces in unquoted cells, and empty cells without shifting columns).
+ */
+function parseCSVLine(line) {
+  const result = [];
+  let current = "";
+  let inQuotes = false;
+
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === "," && !inQuotes) {
+      result.push(current.trim());
+      current = "";
+    } else {
+      current += ch;
+    }
+  }
+  result.push(current.trim());
+  return result;
+}
+
+/**
  * Parse a CSV file and return structured lead data rows.
  * Resolves with { rows: object[], error?: string }.
  *
@@ -62,45 +91,65 @@ export function parseLeadsCSV(file) {
     const reader = new FileReader();
     reader.onload = (e) => {
       try {
-        const text = e.target.result;
-        const lines = text.split(/\r?\n/).filter((l) => l.trim());
+        const rawText = String(e.target.result || "").replace(/^\uFEFF/, "");
+        const lines = rawText.split(/\r?\n/).filter((l) => l.trim());
 
         if (lines.length < 2) {
           resolve({ rows: [], error: "CSV file is empty or missing headers." });
           return;
         }
 
-        const headers = lines[0].split(",").map((h) => h.trim().replace(/^"|"$/g, ""));
+        const headers = parseCSVLine(lines[0]).map((h) => h.trim());
 
         const findIdx = (...keywords) =>
           headers.findIndex((h) =>
             keywords.some((k) => h.toLowerCase().includes(k))
           );
 
-        const nameIdx   = headers.findIndex((h) => h.toLowerCase().includes("name") && !h.toLowerCase().includes("unit") && !h.toLowerCase().includes("counsellor"));
-        const mobileIdx = findIdx("mobile", "phone");
-        const emailIdx  = findIdx("email");
+        const nameIdx = headers.findIndex(
+          (h) =>
+            h.toLowerCase().includes("name") &&
+            !h.toLowerCase().includes("unit") &&
+            !h.toLowerCase().includes("counsellor") &&
+            !h.toLowerCase().includes("college") &&
+            !h.toLowerCase().includes("university")
+        );
+        const mobileIdx = findIdx("mobile", "phone", "contact", "number");
+        const emailIdx = findIdx("email", "mail");
+        const collegeIdx = findIdx("college", "university");
+        const courseIdx = findIdx("course", "program");
 
         if (nameIdx === -1 || mobileIdx === -1) {
-          resolve({ rows: [], error: "CSV must contain Name and Mobile/Phone columns." });
+          resolve({
+            rows: [],
+            error: "CSV must contain Name and Mobile/Phone columns.",
+          });
           return;
         }
 
         const rows = [];
         for (let i = 1; i < lines.length; i++) {
-          const row =
-            lines[i]
-              .match(/(\".*?\"|[^\",\s]+)(?=\s*,|\s*$)/g)
-              ?.map((v) => v.replace(/^"|"$/g, "")) ||
-            lines[i].split(",");
+          const row = parseCSVLine(lines[i]);
+          const name = String(row[nameIdx] || "").trim();
+          const mobile = String(row[mobileIdx] || "").trim();
 
-          if (!row[nameIdx]?.trim() || !row[mobileIdx]?.trim()) continue;
+          if (!name || !mobile) continue;
 
           rows.push({
-            name:   row[nameIdx]  || "Unknown",
-            mobile: row[mobileIdx] || "Unknown",
-            email:  emailIdx !== -1 ? (row[emailIdx] || "") : "",
+            name,
+            mobile,
+            email: emailIdx !== -1 ? String(row[emailIdx] || "").trim() : "",
+            college: collegeIdx !== -1 ? String(row[collegeIdx] || "").trim() : "",
+            course: courseIdx !== -1 ? String(row[courseIdx] || "").trim() : "",
           });
+        }
+
+        if (rows.length === 0) {
+          resolve({
+            rows: [],
+            error: "No valid rows found. Ensure each row has both Name and Mobile/Phone values.",
+          });
+          return;
         }
 
         resolve({ rows });

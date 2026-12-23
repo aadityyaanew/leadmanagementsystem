@@ -248,21 +248,27 @@ export async function POST(request) {
         return NextResponse.json({ success: false, error: "Unit or counsellors must be specified for upload" }, { status: 400 });
       }
 
-      // If Unit Head, verify target unit belongs to them
+      // If Unit Head, verify target unit belongs to them (default to their own unit if omitted/unmatched)
+      let effectiveUnitsList = targetUnitsList;
+      let effectiveTargetUnit = targetUnitsList[0] || targetUnit;
       if (session.role === "UnitHead") {
         const { unitIds } = await getUnitHeadScope(db, session.id, session.unit_id);
+        if (unitIds.length === 0) {
+          return NextResponse.json({ success: false, error: "No unit is assigned to your Unit Head account" }, { status: 403 });
+        }
         const [targetRows] = await db.query("SELECT id FROM units WHERE id = ? OR name = ?", [targetUnit, targetUnit]);
         const targetId = targetRows[0]?.id;
-        if (!unitIds.includes(targetId)) {
-          return NextResponse.json({ success: false, error: "Cannot upload leads to another unit" }, { status: 403 });
+        if (!targetId || !unitIds.includes(targetId)) {
+          effectiveTargetUnit = unitIds[0];
+          effectiveUnitsList = [unitIds[0]];
         }
       }
 
       const summary = await distributeBulkLeads({
         db,
         leads,
-        unitIdentifier: targetUnitsList[0] || targetUnit,
-        unitIdentifiers: targetUnitsList,
+        unitIdentifier: effectiveTargetUnit,
+        unitIdentifiers: effectiveUnitsList,
         mode,
         actor,
         counsellorIds: session.role === "Admin" ? counsellorIds : [],
