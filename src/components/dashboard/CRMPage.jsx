@@ -1014,411 +1014,8 @@ export function CRMPage({ embedded = false }) {
   }
 
   // When embedded in a layout (e.g. CRM sidebar layout), skip the outer wrapper and Header
-  if (embedded) {
-    return (
-      <>
-        {/* Top bar with punch button and role info */}
-        <div className="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-xs px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2 text-xs text-slate-500 font-medium">
-            <span className="font-semibold text-slate-700">{session?.name || currentRole.name}</span>
-            <span>·</span>
-            <span>{currentRole.label}</span>
-          </div>
-          <button
-            onClick={() => { setEditingLead(null); setIsAddModalOpen(true); }}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#8B1E1E] text-white text-sm font-semibold hover:bg-[#6d1414] transition-colors shadow-sm"
-          >
-            <Plus className="h-4 w-4" />
-            <span className="hidden sm:inline">Punch New Lead</span>
-            <span className="sm:hidden">Punch</span>
-          </button>
-        </div>
-        <div className="px-3 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-4">
-          <MetricCards metrics={scopedMetrics} activePresetFilter={presetFilter} onSelectPresetFilter={handleSelectPresetFilter} />
-          {/* Quick Filter Tabs */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-2 text-xs font-medium no-scrollbar">
-            <button onClick={() => setPresetFilter("ALL")} className={`px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 ${presetFilter === "ALL" ? "bg-[#8B1E1E] text-white border-[#8B1E1E] shadow-xs font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}>Total ({scopedMetrics.total})</button>
-            <button onClick={() => setPresetFilter("NEW_LEAD")} className={`px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 flex items-center gap-1 ${presetFilter === "NEW_LEAD" || presetFilter === "PENDING" ? "bg-blue-700 text-white border-blue-700 font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}><Clock className="h-3 w-3" />New ({scopedMetrics.newLeads})</button>
-            <button onClick={() => setPresetFilter("ATTEMPTING_TO_CALL")} className={`px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 flex items-center gap-1 ${presetFilter === "ATTEMPTING_TO_CALL" ? "bg-indigo-700 text-white border-indigo-700 font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}><PhoneCall className="h-3 w-3" />Calling ({scopedMetrics.attemptingCall})</button>
-            <button onClick={() => setPresetFilter("HOT_LEADS")} className={`px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 flex items-center gap-1 ${presetFilter === "HOT_LEADS" ? "bg-amber-700 text-white border-amber-700 font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}><span className="h-1.5 w-1.5 rounded-full bg-amber-500" />Hot ({scopedMetrics.hotLeads})</button>
-            <button onClick={() => setPresetFilter("REGISTRATION_PAID")} className={`px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 ${presetFilter === "REGISTRATION_PAID" ? "bg-purple-700 text-white border-purple-700 font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}>Reg. Paid ({scopedMetrics.registrationPaid})</button>
-            <button onClick={() => setPresetFilter("FEES_PAID")} className={`px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 ${presetFilter === "FEES_PAID" ? "bg-teal-700 text-white border-teal-700 font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}>Fees ({scopedMetrics.feesPaid})</button>
-            <button onClick={() => setPresetFilter("ADMISSION_APPROVED")} className={`px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 flex items-center gap-1 ${presetFilter === "ADMISSION_APPROVED" || presetFilter === "ADMITTED" ? "bg-emerald-700 text-white border-emerald-700 font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}><CheckCircle2 className="h-3 w-3" />Admitted ({scopedMetrics.admissionApproved})</button>
-            <button onClick={() => setPresetFilter("RECAPTURED")} className={`px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 flex items-center gap-1 ${presetFilter === "RECAPTURED" ? "bg-orange-600 text-white border-orange-600 font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}><RefreshCw className="h-3 w-3" />Recaptured ({recapturedCount})</button>
-          </div>
-          <TableToolbar searchQuery={searchQuery} onSearchChange={(val) => { setSearchQuery(val); setCurrentPage(1); }} filters={filters} onFilterChange={handleFilterChange} onResetFilters={handleResetFilters} columnsVisibility={columnsVisibility} onToggleColumn={handleToggleColumn} density={density} onDensityChange={setDensity} onExportCSV={() => handleExportCSV(false)} onImportCSV={handleImportCSV} onDistributeUnassigned={() => setIsDistributeModalOpen(true)} unassignedCount={unassignedCount} totalResultsCount={processedLeads.length} />
-          <LeadsTable leads={processedLeads} currentRoleKey={currentRoleKey} maskContact={maskContact} columnsVisibility={columnsVisibility} density={density} sortConfig={sortConfig} onSort={handleSort} selectedIds={selectedIds} onToggleSelectRow={handleToggleSelectRow} onToggleSelectAll={handleToggleSelectAll} onViewLead={openLeadView} onEditLead={(lead) => { setEditingLead(lead); setIsAddModalOpen(true); }} onDeleteLead={(lead) => setDeleteConfirmData({ open: true, lead, isBulk: false })} onQuickStatusChange={handleQuickStatusChange} onQuickCounsellorChange={handleQuickCounsellorChange} onTransferLead={handleTransferLead} onQuickContact={handleQuickContact} canDelete={currentRole.permissions.canDeleteLeads} canAssignCounsellor={currentRole.permissions.canAssignCounsellor} currentPage={currentPage} pageSize={pageSize} onPageChange={setCurrentPage} onPageSizeChange={(newSize) => { setPageSize(newSize); setCurrentPage(1); }} />
-        </div>
-        <BulkActionsBar selectedIds={selectedIds} onClearSelection={handleClearSelection} onBulkStatusChange={handleBulkStatusChange} onBulkAssignCounsellor={handleBulkAssignCounsellor} onBulkTransfer={handleBulkTransfer} onBulkDelete={() => setDeleteConfirmData({ open: true, lead: null, isBulk: true })} onExportSelected={() => handleExportCSV(true)} canDelete={currentRole.permissions.canDeleteLeads} canAssign={currentRole.permissions.canAssignCounsellor} />
-        <AddEditLeadDialog open={isAddModalOpen} currentRoleKey={currentRoleKey} onOpenChange={(val) => { setIsAddModalOpen(val); if (!val) setEditingLead(null); }} editingLead={editingLead} onSave={handleSaveLead} checkDuplicate={checkDuplicate} />
-        <LeadDetailsSheet open={Boolean(activeViewingLead)} onOpenChange={(open) => { if (!open) closeLeadView(); }} lead={activeViewingLead} onEditLead={(lead) => { setEditingLead(lead); setIsAddModalOpen(true); }} onDeleteLead={(lead) => setDeleteConfirmData({ open: true, lead, isBulk: false })} onStatusChange={handleQuickStatusChange} onCounsellorChange={handleQuickCounsellorChange} onTransferLead={handleTransferLead} onAcademicChange={handleQuickAcademicChange} onUnitChange={handleQuickUnitChange} onMaskChange={handleQuickMaskChange} onAddFollowUp={handleLogInteraction} onAddNote={(leadId, noteText) => { addNote(leadId, noteText, currentRole.name); addToast({ title: "Note Added", description: "Internal note saved.", type: "info" }); }} onQuickContact={handleQuickContact} onViewRelatedLead={openLeadView} onRefresh={refreshLeads} canDelete={currentRole.permissions.canDeleteLeads} canAssignCounsellor={currentRole.permissions.canAssignCounsellor} allLeads={leads} />
-        <QuickContactModal open={contactModalData.open} onOpenChange={(val) => setContactModalData((prev) => ({ ...prev, open: val }))} lead={contactModalData.lead} type={contactModalData.type} onLogInteraction={handleLogInteraction} />
-        <DeleteConfirmDialog open={deleteConfirmData.open} onOpenChange={(val) => setDeleteConfirmData((prev) => ({ ...prev, open: val }))} targetLead={deleteConfirmData.lead} isBulk={deleteConfirmData.isBulk} count={selectedIds.length} onConfirm={handleDeleteLeadConfirm} />
-      </>
-    );
-  }
-
-  return (
-    <div className="min-h-screen bg-[#FBFBFC] flex flex-col">
-      {/* Header */}
-      <Header
-        currentRoleKey={currentRoleKey}
-        onSwitchRole={switchRole}
-        onLogout={logout}
-        onOpenAddModal={() => {
-          setEditingLead(null);
-          setIsAddModalOpen(true);
-        }}
-
-        totalLeadsCount={leads.length}
-      />
-
-      {/* Main Content Area */}
-      <main className="flex-1 w-full px-3 sm:px-5 lg:px-6 py-4">
-        {/* Role Scoping Banner (for Counsellor view) */}
-
-        {/* Date Range Filter for Metrics & Tabs */}
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 bg-white border border-slate-200/90 rounded-xl px-3 py-2 shadow-2xs">
-          <div className="flex items-center gap-1.5 flex-wrap text-xs">
-            <Calendar className="h-3.5 w-3.5 text-[#8B1E1E] shrink-0" />
-            <span className="font-semibold text-slate-700 mr-1">Date Range:</span>
-          {(() => {
-            const now = new Date();
-            const toIso = (d) =>
-              `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-            const todayIso = toIso(now);
-            const sevenDaysAgo = new Date(now);
-            sevenDaysAgo.setDate(now.getDate() - 6);
-            const sevenDaysIso = toIso(sevenDaysAgo);
-            const monthStartIso = toIso(new Date(now.getFullYear(), now.getMonth(), 1));
-
-            const isAll = !metricDateFrom && !metricDateTo;
-            const isToday = metricDateFrom === todayIso && metricDateTo === todayIso;
-            const is7D = metricDateFrom === sevenDaysIso && metricDateTo === todayIso;
-            const isMonth = metricDateFrom === monthStartIso && metricDateTo === todayIso;
-
-            const btnCls = (active) =>
-              `px-2 py-1 rounded-md border text-[11px] font-medium cursor-pointer transition-colors ${
-                active
-                  ? "bg-[#8B1E1E] text-white border-[#8B1E1E]"
-                  : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
-              }`;
-
-            return (
-              <>
-                <button type="button" onClick={() => applyQuickDateRange("ALL")} className={btnCls(isAll)}>
-                  All Time
-                </button>
-                <button type="button" onClick={() => applyQuickDateRange("TODAY")} className={btnCls(isToday)}>
-                  Today
-                </button>
-                <button type="button" onClick={() => applyQuickDateRange("7D")} className={btnCls(is7D)}>
-                  Last 7 Days
-                </button>
-                <button type="button" onClick={() => applyQuickDateRange("MONTH")} className={btnCls(isMonth)}>
-                  This Month
-                </button>
-              </>
-            );
-          })()}
-          </div>
-          <div className="flex items-center gap-1.5 flex-wrap text-xs">
-            <input
-              type="date"
-              value={metricDateFrom}
-              onChange={(e) => {
-                setMetricDateFrom(e.target.value);
-                setCurrentPage(1);
-              }}
-              className="h-7 px-2 rounded-md border border-slate-200 text-[11px] text-slate-700 outline-none focus:border-[#8B1E1E]"
-              aria-label="From date"
-            />
-            <span className="text-slate-400 text-[11px]">to</span>
-            <input
-              type="date"
-              value={metricDateTo}
-              onChange={(e) => {
-                setMetricDateTo(e.target.value);
-                setCurrentPage(1);
-              }}
-              className="h-7 px-2 rounded-md border border-slate-200 text-[11px] text-slate-700 outline-none focus:border-[#8B1E1E]"
-              aria-label="To date"
-            />
-            {(metricDateFrom || metricDateTo) && (
-              <button
-                type="button"
-                onClick={() => applyQuickDateRange("ALL")}
-                className="px-2 py-1 rounded-md text-[11px] font-semibold text-rose-700 hover:bg-rose-50 cursor-pointer"
-              >
-                Clear
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Top Summary Metrics Cards */}
-        <MetricCards
-          metrics={scopedMetrics}
-          activePresetFilter={presetFilter}
-          onSelectPresetFilter={handleSelectPresetFilter}
-        />
-
-        {/* Quick Filter Tabs */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-3 mb-2 text-xs font-medium no-scrollbar">
-          <button
-            onClick={() => setPresetFilter("ALL")}
-            className={`px-3 py-1.5 rounded-lg border transition-all ${
-              presetFilter === "ALL"
-                ? "bg-[#8B1E1E] text-white border-[#8B1E1E] shadow-xs font-semibold"
-                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
-            }`}
-          >
-            Total Leads ({scopedMetrics.total})
-          </button>
-          <button
-            onClick={() => setPresetFilter("NEW_LEAD")}
-            className={`px-3 py-1.5 rounded-lg border transition-all flex items-center gap-1.5 ${
-              presetFilter === "NEW_LEAD" || presetFilter === "PENDING"
-                ? "bg-blue-700 text-white border-blue-700 shadow-xs font-semibold"
-                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
-            }`}
-          >
-            <Clock className="h-3 w-3" />
-            <span>New Leads ({scopedMetrics.newLeads})</span>
-          </button>
-          <button
-            onClick={() => setPresetFilter("ATTEMPTING_TO_CALL")}
-            className={`px-3 py-1.5 rounded-lg border transition-all flex items-center gap-1.5 ${
-              presetFilter === "ATTEMPTING_TO_CALL"
-                ? "bg-indigo-700 text-white border-indigo-700 shadow-xs font-semibold"
-                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
-            }`}
-          >
-            <PhoneCall className="h-3 w-3" />
-            <span>Attempting to call ({scopedMetrics.attemptingCall})</span>
-          </button>
-          <button
-            onClick={() => setPresetFilter("HOT_LEADS")}
-            className={`px-3 py-1.5 rounded-lg border transition-all flex items-center gap-1.5 ${
-              presetFilter === "HOT_LEADS"
-                ? "bg-amber-700 text-white border-amber-700 shadow-xs font-semibold"
-                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
-            }`}
-          >
-            <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-            <span>Hot Leads ({scopedMetrics.hotLeads})</span>
-          </button>
-          <button
-            onClick={() => setPresetFilter("REGISTRATION_PAID")}
-            className={`px-3 py-1.5 rounded-lg border transition-all flex items-center gap-1.5 ${
-              presetFilter === "REGISTRATION_PAID"
-                ? "bg-purple-700 text-white border-purple-700 shadow-xs font-semibold"
-                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
-            }`}
-          >
-            <span className="h-1.5 w-1.5 rounded-full bg-purple-500" />
-            <span>Registration Paid ({scopedMetrics.registrationPaid})</span>
-          </button>
-          <button
-            onClick={() => setPresetFilter("FEES_PAID")}
-            className={`px-3 py-1.5 rounded-lg border transition-all flex items-center gap-1.5 ${
-              presetFilter === "FEES_PAID"
-                ? "bg-teal-700 text-white border-teal-700 shadow-xs font-semibold"
-                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
-            }`}
-          >
-            <span className="h-1.5 w-1.5 rounded-full bg-teal-500" />
-            <span>Fees Collected ({scopedMetrics.feesPaid})</span>
-          </button>
-          <button
-            onClick={() => setPresetFilter("ADMISSION_APPROVED")}
-            className={`px-3 py-1.5 rounded-lg border transition-all flex items-center gap-1.5 ${
-              presetFilter === "ADMISSION_APPROVED" || presetFilter === "ADMITTED"
-                ? "bg-emerald-700 text-white border-emerald-700 shadow-xs font-semibold"
-                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
-            }`}
-          >
-            <CheckCircle2 className="h-3 w-3" />
-            <span>Admission Approved ({scopedMetrics.admissionApproved})</span>
-          </button>
-          <button
-            onClick={() => setPresetFilter("RECAPTURED")}
-            className={`px-3 py-1.5 rounded-lg border transition-all flex items-center gap-1.5 ${
-              presetFilter === "RECAPTURED"
-                ? "bg-orange-600 text-white border-orange-600 shadow-xs font-semibold"
-                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
-            }`}
-          >
-            <RefreshCw className="h-3 w-3" />
-            <span>Recaptured ({recapturedCount})</span>
-          </button>
-        </div>
-
-        {/* Powerful Table Toolbar */}
-        <TableToolbar
-          searchQuery={searchQuery}
-          onSearchChange={(val) => {
-            setSearchQuery(val);
-            setCurrentPage(1);
-          }}
-          filters={filters}
-          onFilterChange={handleFilterChange}
-          onResetFilters={handleResetFilters}
-          columnsVisibility={columnsVisibility}
-          onToggleColumn={handleToggleColumn}
-          density={density}
-          onDensityChange={setDensity}
-          onExportCSV={() => handleExportCSV(false)}
-          onImportCSV={handleImportCSV}
-          onDistributeUnassigned={() => setIsDistributeModalOpen(true)}
-          unassignedCount={unassignedCount}
-          totalResultsCount={processedLeads.length}
-        />
-
-        {/* Leads Data Table or Loading Skeleton */}
-        {!isLoaded ? (
-          <div className="space-y-3">
-            <Skeleton className="h-12 w-full rounded-xl" />
-            <Skeleton className="h-14 w-full rounded-xl" />
-            <Skeleton className="h-14 w-full rounded-xl" />
-            <Skeleton className="h-14 w-full rounded-xl" />
-          </div>
-        ) : (
-          <LeadsTable
-            leads={processedLeads}
-            currentRoleKey={currentRoleKey}
-            maskContact={maskContact}
-            columnsVisibility={columnsVisibility}
-            density={density}
-            sortConfig={sortConfig}
-            onSort={handleSort}
-            selectedIds={selectedIds}
-            onToggleSelectRow={handleToggleSelectRow}
-            onToggleSelectAll={handleToggleSelectAll}
-            onViewLead={openLeadView}
-            onEditLead={(lead) => {
-              setEditingLead(lead);
-              setIsAddModalOpen(true);
-            }}
-            onDeleteLead={(lead) => {
-              setDeleteConfirmData({
-                open: true,
-                lead,
-                isBulk: false,
-              });
-            }}
-            onQuickStatusChange={handleQuickStatusChange}
-            onQuickCounsellorChange={handleQuickCounsellorChange}
-            onTransferLead={handleTransferLead}
-            onQuickContact={handleQuickContact}
-            canDelete={currentRole.permissions.canDeleteLeads}
-            canAssignCounsellor={currentRole.permissions.canAssignCounsellor}
-            currentPage={currentPage}
-            pageSize={pageSize}
-            onPageChange={setCurrentPage}
-            onPageSizeChange={(newSize) => {
-              setPageSize(newSize);
-              setCurrentPage(1);
-            }}
-          />
-        )}
-      </main>
-
-      {/* Bulk Actions Floating Bar */}
-      <BulkActionsBar
-        selectedIds={selectedIds}
-        onClearSelection={handleClearSelection}
-        onBulkStatusChange={handleBulkStatusChange}
-        onBulkAssignCounsellor={handleBulkAssignCounsellor}
-        onBulkTransfer={handleBulkTransfer}
-        onBulkDelete={() => {
-          setDeleteConfirmData({
-            open: true,
-            lead: null,
-            isBulk: true,
-          });
-        }}
-        onExportSelected={() => handleExportCSV(true)}
-        canDelete={currentRole.permissions.canDeleteLeads}
-        canAssign={currentRole.permissions.canAssignCounsellor}
-      />
-
-      {/* Add / Edit Lead Dialog */}
-      <AddEditLeadDialog
-        open={isAddModalOpen}
-        currentRoleKey={currentRoleKey}
-        onOpenChange={(val) => {
-          setIsAddModalOpen(val);
-          if (!val) setEditingLead(null);
-        }}
-        editingLead={editingLead}
-        onSave={handleSaveLead}
-        checkDuplicate={checkDuplicate}
-      />
-
-      {/* Complete Lead Profile Sheet / Drawer */}
-      <LeadDetailsSheet
-        open={Boolean(activeViewingLead)}
-        onOpenChange={(open) => {
-          if (!open) closeLeadView();
-        }}
-        lead={activeViewingLead}
-        onEditLead={(lead) => {
-          setEditingLead(lead);
-          setIsAddModalOpen(true);
-        }}
-        onDeleteLead={(lead) => {
-          setDeleteConfirmData({
-            open: true,
-            lead,
-            isBulk: false,
-          });
-        }}
-        onStatusChange={handleQuickStatusChange}
-        onCounsellorChange={handleQuickCounsellorChange}
-        onTransferLead={handleTransferLead}
-        onAcademicChange={handleQuickAcademicChange}
-        onUnitChange={handleQuickUnitChange}
-        onMaskChange={handleQuickMaskChange}
-        onAddFollowUp={handleLogInteraction}
-        onAddNote={(leadId, noteText) => {
-          addNote(leadId, noteText, currentRole.name);
-          addToast({
-            title: "Note Added",
-            description: "Internal counsellor note saved.",
-            type: "info",
-          });
-        }}
-        onQuickContact={handleQuickContact}
-        onViewRelatedLead={openLeadView}
-        onRefresh={refreshLeads}
-        canDelete={currentRole.permissions.canDeleteLeads}
-        canAssignCounsellor={currentRole.permissions.canAssignCounsellor}
-        allLeads={leads}
-      />
-
-      {/* Quick Contact Modal (Call log / Email) */}
-      <QuickContactModal
-        open={contactModalData.open}
-        onOpenChange={(val) =>
-          setContactModalData((prev) => ({ ...prev, open: val }))
-        }
-        lead={contactModalData.lead}
-        type={contactModalData.type}
-        onLogInteraction={handleLogInteraction}
-      />
-
-      {/* Delete Confirmation Dialog */}
-      <DeleteConfirmDialog
-        open={deleteConfirmData.open}
-        onOpenChange={(val) =>
-          setDeleteConfirmData((prev) => ({ ...prev, open: val }))
-        }
-        targetLead={deleteConfirmData.lead}
-        isBulk={deleteConfirmData.isBulk}
-        count={selectedIds.length}
-        onConfirm={handleDeleteLeadConfirm}
-      />
+  const importAndDistributeDialogs = (
+    <>
       {/* Enhanced Import Config Dialog */}
       <Dialog open={!!importFile} onOpenChange={(open) => !open && !isImporting && setImportFile(null)}>
         <DialogContent size="md">
@@ -1845,6 +1442,416 @@ export function CRMPage({ embedded = false }) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    </>
+  );
+
+  if (embedded) {
+    return (
+      <>
+        {/* Top bar with punch button and role info */}
+        <div className="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-xs px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2 text-xs text-slate-500 font-medium">
+            <span className="font-semibold text-slate-700">{session?.name || currentRole.name}</span>
+            <span>·</span>
+            <span>{currentRole.label}</span>
+          </div>
+          <button
+            onClick={() => { setEditingLead(null); setIsAddModalOpen(true); }}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#8B1E1E] text-white text-sm font-semibold hover:bg-[#6d1414] transition-colors shadow-sm"
+          >
+            <Plus className="h-4 w-4" />
+            <span className="hidden sm:inline">Punch New Lead</span>
+            <span className="sm:hidden">Punch</span>
+          </button>
+        </div>
+        <div className="px-3 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-4">
+          <MetricCards metrics={scopedMetrics} activePresetFilter={presetFilter} onSelectPresetFilter={handleSelectPresetFilter} />
+          {/* Quick Filter Tabs */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-2 text-xs font-medium no-scrollbar">
+            <button onClick={() => setPresetFilter("ALL")} className={`px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 ${presetFilter === "ALL" ? "bg-[#8B1E1E] text-white border-[#8B1E1E] shadow-xs font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}>Total ({scopedMetrics.total})</button>
+            <button onClick={() => setPresetFilter("NEW_LEAD")} className={`px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 flex items-center gap-1 ${presetFilter === "NEW_LEAD" || presetFilter === "PENDING" ? "bg-blue-700 text-white border-blue-700 font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}><Clock className="h-3 w-3" />New ({scopedMetrics.newLeads})</button>
+            <button onClick={() => setPresetFilter("ATTEMPTING_TO_CALL")} className={`px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 flex items-center gap-1 ${presetFilter === "ATTEMPTING_TO_CALL" ? "bg-indigo-700 text-white border-indigo-700 font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}><PhoneCall className="h-3 w-3" />Calling ({scopedMetrics.attemptingCall})</button>
+            <button onClick={() => setPresetFilter("HOT_LEADS")} className={`px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 flex items-center gap-1 ${presetFilter === "HOT_LEADS" ? "bg-amber-700 text-white border-amber-700 font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}><span className="h-1.5 w-1.5 rounded-full bg-amber-500" />Hot ({scopedMetrics.hotLeads})</button>
+            <button onClick={() => setPresetFilter("REGISTRATION_PAID")} className={`px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 ${presetFilter === "REGISTRATION_PAID" ? "bg-purple-700 text-white border-purple-700 font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}>Reg. Paid ({scopedMetrics.registrationPaid})</button>
+            <button onClick={() => setPresetFilter("FEES_PAID")} className={`px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 ${presetFilter === "FEES_PAID" ? "bg-teal-700 text-white border-teal-700 font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}>Fees ({scopedMetrics.feesPaid})</button>
+            <button onClick={() => setPresetFilter("ADMISSION_APPROVED")} className={`px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 flex items-center gap-1 ${presetFilter === "ADMISSION_APPROVED" || presetFilter === "ADMITTED" ? "bg-emerald-700 text-white border-emerald-700 font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}><CheckCircle2 className="h-3 w-3" />Admitted ({scopedMetrics.admissionApproved})</button>
+            <button onClick={() => setPresetFilter("RECAPTURED")} className={`px-3 py-1.5 rounded-lg border transition-all whitespace-nowrap shrink-0 flex items-center gap-1 ${presetFilter === "RECAPTURED" ? "bg-orange-600 text-white border-orange-600 font-semibold" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}><RefreshCw className="h-3 w-3" />Recaptured ({recapturedCount})</button>
+          </div>
+          <TableToolbar searchQuery={searchQuery} onSearchChange={(val) => { setSearchQuery(val); setCurrentPage(1); }} filters={filters} onFilterChange={handleFilterChange} onResetFilters={handleResetFilters} columnsVisibility={columnsVisibility} onToggleColumn={handleToggleColumn} density={density} onDensityChange={setDensity} onExportCSV={() => handleExportCSV(false)} onImportCSV={handleImportCSV} onDistributeUnassigned={() => setIsDistributeModalOpen(true)} unassignedCount={unassignedCount} totalResultsCount={processedLeads.length} />
+          <LeadsTable leads={processedLeads} currentRoleKey={currentRoleKey} maskContact={maskContact} columnsVisibility={columnsVisibility} density={density} sortConfig={sortConfig} onSort={handleSort} selectedIds={selectedIds} onToggleSelectRow={handleToggleSelectRow} onToggleSelectAll={handleToggleSelectAll} onViewLead={openLeadView} onEditLead={(lead) => { setEditingLead(lead); setIsAddModalOpen(true); }} onDeleteLead={(lead) => setDeleteConfirmData({ open: true, lead, isBulk: false })} onQuickStatusChange={handleQuickStatusChange} onQuickCounsellorChange={handleQuickCounsellorChange} onTransferLead={handleTransferLead} onQuickContact={handleQuickContact} canDelete={currentRole.permissions.canDeleteLeads} canAssignCounsellor={currentRole.permissions.canAssignCounsellor} currentPage={currentPage} pageSize={pageSize} onPageChange={setCurrentPage} onPageSizeChange={(newSize) => { setPageSize(newSize); setCurrentPage(1); }} />
+        </div>
+        <BulkActionsBar selectedIds={selectedIds} onClearSelection={handleClearSelection} onBulkStatusChange={handleBulkStatusChange} onBulkAssignCounsellor={handleBulkAssignCounsellor} onBulkTransfer={handleBulkTransfer} onBulkDelete={() => setDeleteConfirmData({ open: true, lead: null, isBulk: true })} onExportSelected={() => handleExportCSV(true)} canDelete={currentRole.permissions.canDeleteLeads} canAssign={currentRole.permissions.canAssignCounsellor} />
+        <AddEditLeadDialog open={isAddModalOpen} currentRoleKey={currentRoleKey} onOpenChange={(val) => { setIsAddModalOpen(val); if (!val) setEditingLead(null); }} editingLead={editingLead} onSave={handleSaveLead} checkDuplicate={checkDuplicate} />
+        <LeadDetailsSheet open={Boolean(activeViewingLead)} onOpenChange={(open) => { if (!open) closeLeadView(); }} lead={activeViewingLead} onEditLead={(lead) => { setEditingLead(lead); setIsAddModalOpen(true); }} onDeleteLead={(lead) => setDeleteConfirmData({ open: true, lead, isBulk: false })} onStatusChange={handleQuickStatusChange} onCounsellorChange={handleQuickCounsellorChange} onTransferLead={handleTransferLead} onAcademicChange={handleQuickAcademicChange} onUnitChange={handleQuickUnitChange} onMaskChange={handleQuickMaskChange} onAddFollowUp={handleLogInteraction} onAddNote={(leadId, noteText) => { addNote(leadId, noteText, currentRole.name); addToast({ title: "Note Added", description: "Internal note saved.", type: "info" }); }} onQuickContact={handleQuickContact} onViewRelatedLead={openLeadView} onRefresh={refreshLeads} canDelete={currentRole.permissions.canDeleteLeads} canAssignCounsellor={currentRole.permissions.canAssignCounsellor} allLeads={leads} />
+        <QuickContactModal open={contactModalData.open} onOpenChange={(val) => setContactModalData((prev) => ({ ...prev, open: val }))} lead={contactModalData.lead} type={contactModalData.type} onLogInteraction={handleLogInteraction} />
+        <DeleteConfirmDialog open={deleteConfirmData.open} onOpenChange={(val) => setDeleteConfirmData((prev) => ({ ...prev, open: val }))} targetLead={deleteConfirmData.lead} isBulk={deleteConfirmData.isBulk} count={selectedIds.length} onConfirm={handleDeleteLeadConfirm} />
+        {importAndDistributeDialogs}
+      </>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[#FBFBFC] flex flex-col">
+      {/* Header */}
+      <Header
+        currentRoleKey={currentRoleKey}
+        onSwitchRole={switchRole}
+        onLogout={logout}
+        onOpenAddModal={() => {
+          setEditingLead(null);
+          setIsAddModalOpen(true);
+        }}
+
+        totalLeadsCount={leads.length}
+      />
+
+      {/* Main Content Area */}
+      <main className="flex-1 w-full px-3 sm:px-5 lg:px-6 py-4">
+        {/* Role Scoping Banner (for Counsellor view) */}
+
+        {/* Date Range Filter for Metrics & Tabs */}
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 bg-white border border-slate-200/90 rounded-xl px-3 py-2 shadow-2xs">
+          <div className="flex items-center gap-1.5 flex-wrap text-xs">
+            <Calendar className="h-3.5 w-3.5 text-[#8B1E1E] shrink-0" />
+            <span className="font-semibold text-slate-700 mr-1">Date Range:</span>
+          {(() => {
+            const now = new Date();
+            const toIso = (d) =>
+              `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+            const todayIso = toIso(now);
+            const sevenDaysAgo = new Date(now);
+            sevenDaysAgo.setDate(now.getDate() - 6);
+            const sevenDaysIso = toIso(sevenDaysAgo);
+            const monthStartIso = toIso(new Date(now.getFullYear(), now.getMonth(), 1));
+
+            const isAll = !metricDateFrom && !metricDateTo;
+            const isToday = metricDateFrom === todayIso && metricDateTo === todayIso;
+            const is7D = metricDateFrom === sevenDaysIso && metricDateTo === todayIso;
+            const isMonth = metricDateFrom === monthStartIso && metricDateTo === todayIso;
+
+            const btnCls = (active) =>
+              `px-2 py-1 rounded-md border text-[11px] font-medium cursor-pointer transition-colors ${
+                active
+                  ? "bg-[#8B1E1E] text-white border-[#8B1E1E]"
+                  : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+              }`;
+
+            return (
+              <>
+                <button type="button" onClick={() => applyQuickDateRange("ALL")} className={btnCls(isAll)}>
+                  All Time
+                </button>
+                <button type="button" onClick={() => applyQuickDateRange("TODAY")} className={btnCls(isToday)}>
+                  Today
+                </button>
+                <button type="button" onClick={() => applyQuickDateRange("7D")} className={btnCls(is7D)}>
+                  Last 7 Days
+                </button>
+                <button type="button" onClick={() => applyQuickDateRange("MONTH")} className={btnCls(isMonth)}>
+                  This Month
+                </button>
+              </>
+            );
+          })()}
+          </div>
+          <div className="flex items-center gap-1.5 flex-wrap text-xs">
+            <input
+              type="date"
+              value={metricDateFrom}
+              onChange={(e) => {
+                setMetricDateFrom(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="h-7 px-2 rounded-md border border-slate-200 text-[11px] text-slate-700 outline-none focus:border-[#8B1E1E]"
+              aria-label="From date"
+            />
+            <span className="text-slate-400 text-[11px]">to</span>
+            <input
+              type="date"
+              value={metricDateTo}
+              onChange={(e) => {
+                setMetricDateTo(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="h-7 px-2 rounded-md border border-slate-200 text-[11px] text-slate-700 outline-none focus:border-[#8B1E1E]"
+              aria-label="To date"
+            />
+            {(metricDateFrom || metricDateTo) && (
+              <button
+                type="button"
+                onClick={() => applyQuickDateRange("ALL")}
+                className="px-2 py-1 rounded-md text-[11px] font-semibold text-rose-700 hover:bg-rose-50 cursor-pointer"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Top Summary Metrics Cards */}
+        <MetricCards
+          metrics={scopedMetrics}
+          activePresetFilter={presetFilter}
+          onSelectPresetFilter={handleSelectPresetFilter}
+        />
+
+        {/* Quick Filter Tabs */}
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-3 mb-2 text-xs font-medium no-scrollbar">
+          <button
+            onClick={() => setPresetFilter("ALL")}
+            className={`px-3 py-1.5 rounded-lg border transition-all ${
+              presetFilter === "ALL"
+                ? "bg-[#8B1E1E] text-white border-[#8B1E1E] shadow-xs font-semibold"
+                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+            }`}
+          >
+            Total Leads ({scopedMetrics.total})
+          </button>
+          <button
+            onClick={() => setPresetFilter("NEW_LEAD")}
+            className={`px-3 py-1.5 rounded-lg border transition-all flex items-center gap-1.5 ${
+              presetFilter === "NEW_LEAD" || presetFilter === "PENDING"
+                ? "bg-blue-700 text-white border-blue-700 shadow-xs font-semibold"
+                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+            }`}
+          >
+            <Clock className="h-3 w-3" />
+            <span>New Leads ({scopedMetrics.newLeads})</span>
+          </button>
+          <button
+            onClick={() => setPresetFilter("ATTEMPTING_TO_CALL")}
+            className={`px-3 py-1.5 rounded-lg border transition-all flex items-center gap-1.5 ${
+              presetFilter === "ATTEMPTING_TO_CALL"
+                ? "bg-indigo-700 text-white border-indigo-700 shadow-xs font-semibold"
+                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+            }`}
+          >
+            <PhoneCall className="h-3 w-3" />
+            <span>Attempting to call ({scopedMetrics.attemptingCall})</span>
+          </button>
+          <button
+            onClick={() => setPresetFilter("HOT_LEADS")}
+            className={`px-3 py-1.5 rounded-lg border transition-all flex items-center gap-1.5 ${
+              presetFilter === "HOT_LEADS"
+                ? "bg-amber-700 text-white border-amber-700 shadow-xs font-semibold"
+                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+            }`}
+          >
+            <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+            <span>Hot Leads ({scopedMetrics.hotLeads})</span>
+          </button>
+          <button
+            onClick={() => setPresetFilter("REGISTRATION_PAID")}
+            className={`px-3 py-1.5 rounded-lg border transition-all flex items-center gap-1.5 ${
+              presetFilter === "REGISTRATION_PAID"
+                ? "bg-purple-700 text-white border-purple-700 shadow-xs font-semibold"
+                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+            }`}
+          >
+            <span className="h-1.5 w-1.5 rounded-full bg-purple-500" />
+            <span>Registration Paid ({scopedMetrics.registrationPaid})</span>
+          </button>
+          <button
+            onClick={() => setPresetFilter("FEES_PAID")}
+            className={`px-3 py-1.5 rounded-lg border transition-all flex items-center gap-1.5 ${
+              presetFilter === "FEES_PAID"
+                ? "bg-teal-700 text-white border-teal-700 shadow-xs font-semibold"
+                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+            }`}
+          >
+            <span className="h-1.5 w-1.5 rounded-full bg-teal-500" />
+            <span>Fees Collected ({scopedMetrics.feesPaid})</span>
+          </button>
+          <button
+            onClick={() => setPresetFilter("ADMISSION_APPROVED")}
+            className={`px-3 py-1.5 rounded-lg border transition-all flex items-center gap-1.5 ${
+              presetFilter === "ADMISSION_APPROVED" || presetFilter === "ADMITTED"
+                ? "bg-emerald-700 text-white border-emerald-700 shadow-xs font-semibold"
+                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+            }`}
+          >
+            <CheckCircle2 className="h-3 w-3" />
+            <span>Admission Approved ({scopedMetrics.admissionApproved})</span>
+          </button>
+          <button
+            onClick={() => setPresetFilter("RECAPTURED")}
+            className={`px-3 py-1.5 rounded-lg border transition-all flex items-center gap-1.5 ${
+              presetFilter === "RECAPTURED"
+                ? "bg-orange-600 text-white border-orange-600 shadow-xs font-semibold"
+                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+            }`}
+          >
+            <RefreshCw className="h-3 w-3" />
+            <span>Recaptured ({recapturedCount})</span>
+          </button>
+        </div>
+
+        {/* Powerful Table Toolbar */}
+        <TableToolbar
+          searchQuery={searchQuery}
+          onSearchChange={(val) => {
+            setSearchQuery(val);
+            setCurrentPage(1);
+          }}
+          filters={filters}
+          onFilterChange={handleFilterChange}
+          onResetFilters={handleResetFilters}
+          columnsVisibility={columnsVisibility}
+          onToggleColumn={handleToggleColumn}
+          density={density}
+          onDensityChange={setDensity}
+          onExportCSV={() => handleExportCSV(false)}
+          onImportCSV={handleImportCSV}
+          onDistributeUnassigned={() => setIsDistributeModalOpen(true)}
+          unassignedCount={unassignedCount}
+          totalResultsCount={processedLeads.length}
+        />
+
+        {/* Leads Data Table or Loading Skeleton */}
+        {!isLoaded ? (
+          <div className="space-y-3">
+            <Skeleton className="h-12 w-full rounded-xl" />
+            <Skeleton className="h-14 w-full rounded-xl" />
+            <Skeleton className="h-14 w-full rounded-xl" />
+            <Skeleton className="h-14 w-full rounded-xl" />
+          </div>
+        ) : (
+          <LeadsTable
+            leads={processedLeads}
+            currentRoleKey={currentRoleKey}
+            maskContact={maskContact}
+            columnsVisibility={columnsVisibility}
+            density={density}
+            sortConfig={sortConfig}
+            onSort={handleSort}
+            selectedIds={selectedIds}
+            onToggleSelectRow={handleToggleSelectRow}
+            onToggleSelectAll={handleToggleSelectAll}
+            onViewLead={openLeadView}
+            onEditLead={(lead) => {
+              setEditingLead(lead);
+              setIsAddModalOpen(true);
+            }}
+            onDeleteLead={(lead) => {
+              setDeleteConfirmData({
+                open: true,
+                lead,
+                isBulk: false,
+              });
+            }}
+            onQuickStatusChange={handleQuickStatusChange}
+            onQuickCounsellorChange={handleQuickCounsellorChange}
+            onTransferLead={handleTransferLead}
+            onQuickContact={handleQuickContact}
+            canDelete={currentRole.permissions.canDeleteLeads}
+            canAssignCounsellor={currentRole.permissions.canAssignCounsellor}
+            currentPage={currentPage}
+            pageSize={pageSize}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={(newSize) => {
+              setPageSize(newSize);
+              setCurrentPage(1);
+            }}
+          />
+        )}
+      </main>
+
+      {/* Bulk Actions Floating Bar */}
+      <BulkActionsBar
+        selectedIds={selectedIds}
+        onClearSelection={handleClearSelection}
+        onBulkStatusChange={handleBulkStatusChange}
+        onBulkAssignCounsellor={handleBulkAssignCounsellor}
+        onBulkTransfer={handleBulkTransfer}
+        onBulkDelete={() => {
+          setDeleteConfirmData({
+            open: true,
+            lead: null,
+            isBulk: true,
+          });
+        }}
+        onExportSelected={() => handleExportCSV(true)}
+        canDelete={currentRole.permissions.canDeleteLeads}
+        canAssign={currentRole.permissions.canAssignCounsellor}
+      />
+
+      {/* Add / Edit Lead Dialog */}
+      <AddEditLeadDialog
+        open={isAddModalOpen}
+        currentRoleKey={currentRoleKey}
+        onOpenChange={(val) => {
+          setIsAddModalOpen(val);
+          if (!val) setEditingLead(null);
+        }}
+        editingLead={editingLead}
+        onSave={handleSaveLead}
+        checkDuplicate={checkDuplicate}
+      />
+
+      {/* Complete Lead Profile Sheet / Drawer */}
+      <LeadDetailsSheet
+        open={Boolean(activeViewingLead)}
+        onOpenChange={(open) => {
+          if (!open) closeLeadView();
+        }}
+        lead={activeViewingLead}
+        onEditLead={(lead) => {
+          setEditingLead(lead);
+          setIsAddModalOpen(true);
+        }}
+        onDeleteLead={(lead) => {
+          setDeleteConfirmData({
+            open: true,
+            lead,
+            isBulk: false,
+          });
+        }}
+        onStatusChange={handleQuickStatusChange}
+        onCounsellorChange={handleQuickCounsellorChange}
+        onTransferLead={handleTransferLead}
+        onAcademicChange={handleQuickAcademicChange}
+        onUnitChange={handleQuickUnitChange}
+        onMaskChange={handleQuickMaskChange}
+        onAddFollowUp={handleLogInteraction}
+        onAddNote={(leadId, noteText) => {
+          addNote(leadId, noteText, currentRole.name);
+          addToast({
+            title: "Note Added",
+            description: "Internal counsellor note saved.",
+            type: "info",
+          });
+        }}
+        onQuickContact={handleQuickContact}
+        onViewRelatedLead={openLeadView}
+        onRefresh={refreshLeads}
+        canDelete={currentRole.permissions.canDeleteLeads}
+        canAssignCounsellor={currentRole.permissions.canAssignCounsellor}
+        allLeads={leads}
+      />
+
+      {/* Quick Contact Modal (Call log / Email) */}
+      <QuickContactModal
+        open={contactModalData.open}
+        onOpenChange={(val) =>
+          setContactModalData((prev) => ({ ...prev, open: val }))
+        }
+        lead={contactModalData.lead}
+        type={contactModalData.type}
+        onLogInteraction={handleLogInteraction}
+      />
+
+      {/* Delete Confirmation Dialog */}
+      <DeleteConfirmDialog
+        open={deleteConfirmData.open}
+        onOpenChange={(val) =>
+          setDeleteConfirmData((prev) => ({ ...prev, open: val }))
+        }
+        targetLead={deleteConfirmData.lead}
+        isBulk={deleteConfirmData.isBulk}
+        count={selectedIds.length}
+        onConfirm={handleDeleteLeadConfirm}
+      />
+      {importAndDistributeDialogs}
     </div>
   );
 }
