@@ -37,17 +37,14 @@ export function useLeads() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [maskContact, setMaskContact] = useState(false);
   const leadsRef = useRef(leads);
+  const mutationVersionRef = useRef(0);
 
   useEffect(() => {
     leadsRef.current = leads;
   }, [leads]);
-
-  useEffect(() => {
-    leadsRef.current = leads;
-  }, [leads]);
-
 
   const fetchLeadsFromDb = useCallback(async () => {
+    const reqVersion = mutationVersionRef.current;
     try {
       // Try role-scoped endpoint first
       let res = await fetch("/api/crm/leads", { cache: "no-store" });
@@ -57,6 +54,8 @@ export function useLeads() {
       }
       if (!res.ok) throw new Error("Failed to fetch leads");
       const data = await res.json();
+      // Discard stale responses if a local mutation happened while this GET was in flight
+      if (mutationVersionRef.current !== reqVersion) return;
       if (data.success && Array.isArray(data.leads)) {
         setLeads(data.leads);
         setMaskContact(Boolean(data.maskContact));
@@ -389,6 +388,7 @@ export function useLeads() {
         ? { ...currentLead, ...updatedFields, timeline: timelineEvents }
         : { id, ...updatedFields, timeline: timelineEvents };
 
+      mutationVersionRef.current += 1;
       setLeads((prev) => prev.map((item) => (item.id === id ? mergedLead : item)));
 
       // API call to MySQL (only send changed fields + timeline to avoid overwriting read-only columns)
@@ -451,6 +451,7 @@ export function useLeads() {
       const updatedNotes = cleanNote ? [newNote, ...(currentLead?.notes || [])] : [...(currentLead?.notes || [])];
       const updatedTimeline = [newTimelineEvent, ...(currentLead?.timeline || [])];
 
+      mutationVersionRef.current += 1;
       setLeads((prev) =>
         prev.map((lead) =>
           lead.id === id

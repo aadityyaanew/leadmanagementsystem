@@ -21,16 +21,22 @@ export function UpdateLeadStageModal({
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
+  const leadId = lead?.id || null;
+  const initialLeadStatus = lead?.status || "New Lead";
+  const initialLeadSubStage = lead?.sub_stage || "";
+
   useEffect(() => {
     if (!open) return;
     const t = setTimeout(() => {
-      setSelectedStage(isBulk ? "" : lead?.status || "New Lead");
-      setSelectedSubStage(isBulk ? "" : lead?.sub_stage || "");
+      setSelectedStage(isBulk ? "" : initialLeadStatus);
+      setSelectedSubStage(isBulk ? "" : initialLeadSubStage);
       setNote("");
       setError("");
     }, 0);
     return () => clearTimeout(t);
-  }, [open, isBulk, lead]);
+    // Only reset when modal opens or switches to a different lead — never on background polling
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, isBulk, leadId]);
 
   const availableStages = useMemo(() => {
     return statusOptions.filter(
