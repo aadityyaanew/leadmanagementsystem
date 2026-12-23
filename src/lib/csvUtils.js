@@ -51,10 +51,22 @@ export function exportLeadsToCSV(leads, filename) {
 // ─── Import ──────────────────────────────────────────────────────────────────
 
 /**
- * Properly parses a single RFC-4180 CSV line (handles quoted commas, escaped
+ * Auto-detects delimiter (comma, semicolon, or tab) from the header line.
+ */
+function detectDelimiter(headerLine = "") {
+  const commaCount = (headerLine.match(/,/g) || []).length;
+  const semiCount = (headerLine.match(/;/g) || []).length;
+  const tabCount = (headerLine.match(/\t/g) || []).length;
+  if (tabCount > commaCount && tabCount > semiCount) return "\t";
+  if (semiCount > commaCount) return ";";
+  return ",";
+}
+
+/**
+ * Properly parses a single RFC-4180 CSV line (handles quoted delimiters, escaped
  * quotes, spaces in unquoted cells, and empty cells without shifting columns).
  */
-function parseCSVLine(line) {
+function parseCSVLine(line, delimiter = ",") {
   const result = [];
   let current = "";
   let inQuotes = false;
@@ -68,7 +80,7 @@ function parseCSVLine(line) {
       } else {
         inQuotes = !inQuotes;
       }
-    } else if (ch === "," && !inQuotes) {
+    } else if (ch === delimiter && !inQuotes) {
       result.push(current.trim());
       current = "";
     } else {
@@ -91,7 +103,9 @@ export function parseLeadsCSV(file) {
     const reader = new FileReader();
     reader.onload = (e) => {
       try {
-        const rawText = String(e.target.result || "").replace(/^\uFEFF/, "");
+        const rawText = String(e.target.result || "")
+          .replace(/^\uFEFF/, "")
+          .replace(/\0/g, "");
         const lines = rawText.split(/\r?\n/).filter((l) => l.trim());
 
         if (lines.length < 2) {
@@ -99,37 +113,70 @@ export function parseLeadsCSV(file) {
           return;
         }
 
-        const headers = parseCSVLine(lines[0]).map((h) => h.trim());
+        const delimiter = detectDelimiter(lines[0]);
+        const headers = parseCSVLine(lines[0], delimiter).map((h) => h.trim());
+        const normalizedHeaders = headers.map((h) =>
+          h.toLowerCase().replace(/[_-]+/g, " ").trim()
+        );
 
         const findIdx = (...keywords) =>
-          headers.findIndex((h) =>
-            keywords.some((k) => h.toLowerCase().includes(k))
+          normalizedHeaders.findIndex((h) =>
+            keywords.some((k) => h.includes(k))
           );
 
-        const nameIdx = headers.findIndex(
+        const excludedForName = [
+          "unit",
+          "counsellor",
+          "counselor",
+          "college",
+          "university",
+          "course",
+          "program",
+          "source",
+          "form",
+          "campaign",
+          "ad name",
+          "page",
+          "file",
+          "center",
+        ];
+
+        const nameIdx = normalizedHeaders.findIndex(
           (h) =>
-            h.toLowerCase().includes("name") &&
-            !h.toLowerCase().includes("unit") &&
-            !h.toLowerCase().includes("counsellor") &&
-            !h.toLowerCase().includes("college") &&
-            !h.toLowerCase().includes("university")
+            (h.includes("name") ||
+              h.includes("student") ||
+              h.includes("candidate") ||
+              h === "lead") &&
+            !excludedForName.some((ex) => h.includes(ex))
         );
-        const mobileIdx = findIdx("mobile", "phone", "contact", "number");
-        const emailIdx = findIdx("email", "mail");
-        const collegeIdx = findIdx("college", "university");
-        const courseIdx = findIdx("course", "program");
+        const mobileIdx = findIdx(
+          "mobile",
+          "phone",
+          "contact",
+          "whatsapp",
+          "number",
+          "mob",
+          "tel",
+          "cell"
+        );
+        const emailIdx = findIdx("email", "e mail", "mail");
+        const collegeIdx = findIdx("college", "university", "univ", "institute");
+        const courseIdx = findIdx("course", "program", "degree");
 
         if (nameIdx === -1 || mobileIdx === -1) {
+          const found = headers.filter(Boolean).slice(0, 8).join(", ");
           resolve({
             rows: [],
-            error: "CSV must contain Name and Mobile/Phone columns.",
+            error: `CSV must contain Name and Mobile/Phone columns.${
+              found ? ` Found: ${found}` : ""
+            }`,
           });
           return;
         }
 
         const rows = [];
         for (let i = 1; i < lines.length; i++) {
-          const row = parseCSVLine(lines[i]);
+          const row = parseCSVLine(lines[i], delimiter);
           const name = String(row[nameIdx] || "").trim();
           const mobile = String(row[mobileIdx] || "").trim();
 
