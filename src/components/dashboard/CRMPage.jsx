@@ -1433,6 +1433,25 @@ export function CRMPage({ embedded = false }) {
                 All {distributionSummary.totalUnassigned} leads were retained as unassigned. You can distribute them anytime using the &quot;Distribute Unassigned&quot; button.
               </div>
             ) : null}
+
+            {Array.isArray(distributionSummary?.duplicateDetails) && distributionSummary.duplicateDetails.length > 0 && (
+              <div className="border border-purple-200 rounded-xl p-3 bg-purple-50/50 space-y-2">
+                <h4 className="text-xs font-bold text-purple-900 uppercase tracking-wide">
+                  Matched Existing Leads ({distributionSummary.totalDuplicates})
+                </h4>
+                <p className="text-[11px] text-purple-800">
+                  These rows already existed in the CRM and were logged as recaptured inquiries on the primary lead owner&apos;s profile:
+                </p>
+                <div className="space-y-1 max-h-36 overflow-y-auto">
+                  {distributionSummary.duplicateDetails.map((d, idx) => (
+                    <div key={`${d.id}-${idx}`} className="flex items-center justify-between gap-2 text-[11px] py-1 px-2 rounded-lg bg-white border border-purple-100">
+                      <span className="font-semibold text-slate-800 truncate">{d.name || d.id} ({d.mobile})</span>
+                      <span className="text-purple-800 shrink-0">{d.owner} · {d.unit}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           <DialogFooter>

@@ -829,6 +829,7 @@ export async function distributeBulkLeads({
   let totalAssigned = 0;
   let totalUnassigned = 0;
   let totalDuplicates = 0;
+  const duplicateDetails = [];
   const assignmentsByCounsellor = {};
   const processedLeads = [];
   let lastAssignedId = unit?.last_assigned_counsellor_id || null;
@@ -867,6 +868,15 @@ export async function distributeBulkLeads({
         actor,
         defaultSource: "CSV Import",
       });
+      if (duplicateDetails.length < 25) {
+        duplicateDetails.push({
+          id: updatedPrimary.id,
+          name: row.name || updatedPrimary.name || "",
+          mobile: row.mobile || updatedPrimary.mobile || "",
+          owner: updatedPrimary.counsellor || "Unassigned",
+          unit: updatedPrimary.center || "Unassigned",
+        });
+      }
       processedLeads.push(updatedPrimary);
       continue;
     }
@@ -1014,6 +1024,7 @@ export async function distributeBulkLeads({
     totalAssigned,
     totalUnassigned,
     totalDuplicates,
+    duplicateDetails,
     assignmentsByCounsellor,
     leads: processedLeads,
   };

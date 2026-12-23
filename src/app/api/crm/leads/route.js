@@ -89,12 +89,12 @@ export async function GET(request) {
         params.push(...counsellorNames);
       }
 
-      // Unassigned leads belonging to their unit (by unit_id or center name)
+      // All leads belonging to their unit (by unit_id or center name)
       if (unitIds.length > 0) {
         const idPh = unitIds.map(() => "?").join(", ");
         const namePh = unitNames.map(() => "?").join(", ");
         orConditions.push(
-          `((unit_id IN (${idPh}) OR center IN (${namePh})) AND (counsellor IS NULL OR counsellor = '' OR counsellor = 'Unassigned'))`
+          `(unit_id IN (${idPh}) OR center IN (${namePh}))`
         );
         params.push(...unitIds, ...unitNames);
       }
