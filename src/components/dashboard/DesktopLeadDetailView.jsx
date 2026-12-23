@@ -110,6 +110,7 @@ export function DesktopLeadDetailView({
   onAddNote,
   onQuickContact,
   onViewRelatedLead,
+  onRefresh,
   canDelete,
   canAssignCounsellor,
   counsellorOptions = [],
@@ -145,6 +146,7 @@ export function DesktopLeadDetailView({
   const [lockedLeadIds, setLockedLeadIds] = useState({});
   const [transferModalOpen, setTransferModalOpen] = useState(false);
   const [stageModalOpen, setStageModalOpen] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const isRevenueLocked =
     Number(lead?.revenue_locked) === 1 || Boolean(lockedLeadIds[lead?.id]);
   const isStatusLocked = isRevenueLocked && currentRoleKey !== "ADMIN";
@@ -859,12 +861,24 @@ export function DesktopLeadDetailView({
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
-                onClick={() => window.location.reload()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-rose-200 bg-white text-[12px] font-bold text-[#8B1E1E] hover:bg-[#8B1E1E] hover:text-white transition-colors shadow-2xs cursor-pointer"
+                disabled={isRefreshing}
+                onClick={async () => {
+                  if (!onRefresh) {
+                    window.location.reload();
+                    return;
+                  }
+                  setIsRefreshing(true);
+                  try {
+                    await onRefresh();
+                  } finally {
+                    setIsRefreshing(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-rose-200 bg-white text-[12px] font-bold text-[#8B1E1E] hover:bg-[#8B1E1E] hover:text-white transition-colors shadow-2xs cursor-pointer disabled:opacity-60"
                 title="Refresh lead details"
               >
-                <RefreshCw className="h-3.5 w-3.5" />
-                <span>Refresh</span>
+                <RefreshCw className={cn("h-3.5 w-3.5", isRefreshing && "animate-spin")} />
+                <span>{isRefreshing ? "Refreshing…" : "Refresh"}</span>
               </button>
             </div>
           </div>

@@ -73,6 +73,7 @@ export function LeadDetailsSheet({
   onAddNote,
   onQuickContact,
   onViewRelatedLead,
+  onRefresh,
   canDelete,
   canAssignCounsellor,
   allLeads = [],
@@ -350,6 +351,7 @@ export function LeadDetailsSheet({
         onAddNote={onAddNote}
         onQuickContact={onQuickContact}
         onViewRelatedLead={onViewRelatedLead}
+        onRefresh={onRefresh}
         canDelete={canDelete}
         canAssignCounsellor={canAssignCounsellor}
         counsellorOptions={counsellorOptions}

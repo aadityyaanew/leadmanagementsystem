@@ -86,9 +86,9 @@ export function useLeads() {
     }
   }, [fetchLeadsFromDb]);
 
-  // Auto-refresh leads every 15s when tab is visible and on window focus
+  // Auto-refresh leads every 10s when tab is visible and on window focus
   useEffect(() => {
-    if (!isAuthenticated) return;
+    if (!isAuthenticated && !isLoaded) return;
 
     const handleVisibilityOrFocus = () => {
       if (document.visibilityState === "visible") {
@@ -100,7 +100,7 @@ export function useLeads() {
       if (document.visibilityState === "visible") {
         fetchLeadsFromDb();
       }
-    }, 15000);
+    }, 10000);
 
     window.addEventListener("focus", handleVisibilityOrFocus);
     document.addEventListener("visibilitychange", handleVisibilityOrFocus);
@@ -110,7 +110,7 @@ export function useLeads() {
       window.removeEventListener("focus", handleVisibilityOrFocus);
       document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
     };
-  }, [isAuthenticated, fetchLeadsFromDb]);
+  }, [isAuthenticated, isLoaded, fetchLeadsFromDb]);
 
   const login = useCallback((roleKey, sessionData) => {
     if (USER_ROLES[roleKey]) {

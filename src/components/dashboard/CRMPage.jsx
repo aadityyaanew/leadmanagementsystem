@@ -58,6 +58,7 @@ export function CRMPage({ embedded = false }) {
     resetToSampleData,
     uploadBulkLeads,
     distributeUnassigned,
+    refreshLeads,
     metrics,
   } = useLeads();
 
@@ -163,6 +164,17 @@ export function CRMPage({ embedded = false }) {
     if (!viewingLead) return null;
     return leads.find((l) => l.id === viewingLead.id) || viewingLead;
   }, [leads, viewingLead]);
+
+  // Fast live polling (every 5s) while a lead detail view is open so Website Activity auto-updates
+  useEffect(() => {
+    if (!viewingLead?.id) return;
+    const intervalId = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        refreshLeads();
+      }
+    }, 5000);
+    return () => clearInterval(intervalId);
+  }, [viewingLead?.id, refreshLeads]);
 
   const [contactModalData, setContactModalData] = useState({
     open: false,
@@ -1023,7 +1035,7 @@ export function CRMPage({ embedded = false }) {
         </div>
         <BulkActionsBar selectedIds={selectedIds} onClearSelection={handleClearSelection} onBulkStatusChange={handleBulkStatusChange} onBulkAssignCounsellor={handleBulkAssignCounsellor} onBulkTransfer={handleBulkTransfer} onBulkDelete={() => setDeleteConfirmData({ open: true, lead: null, isBulk: true })} onExportSelected={() => handleExportCSV(true)} canDelete={currentRole.permissions.canDeleteLeads} canAssign={currentRole.permissions.canAssignCounsellor} />
         <AddEditLeadDialog open={isAddModalOpen} currentRoleKey={currentRoleKey} onOpenChange={(val) => { setIsAddModalOpen(val); if (!val) setEditingLead(null); }} editingLead={editingLead} onSave={handleSaveLead} checkDuplicate={checkDuplicate} />
-        <LeadDetailsSheet open={Boolean(activeViewingLead)} onOpenChange={(open) => { if (!open) closeLeadView(); }} lead={activeViewingLead} onEditLead={(lead) => { setEditingLead(lead); setIsAddModalOpen(true); }} onDeleteLead={(lead) => setDeleteConfirmData({ open: true, lead, isBulk: false })} onStatusChange={handleQuickStatusChange} onCounsellorChange={handleQuickCounsellorChange} onTransferLead={handleTransferLead} onAcademicChange={handleQuickAcademicChange} onUnitChange={handleQuickUnitChange} onMaskChange={handleQuickMaskChange} onAddFollowUp={handleLogInteraction} onAddNote={(leadId, noteText) => { addNote(leadId, noteText, currentRole.name); addToast({ title: "Note Added", description: "Internal note saved.", type: "info" }); }} onQuickContact={handleQuickContact} onViewRelatedLead={openLeadView} canDelete={currentRole.permissions.canDeleteLeads} canAssignCounsellor={currentRole.permissions.canAssignCounsellor} allLeads={leads} />
+        <LeadDetailsSheet open={Boolean(activeViewingLead)} onOpenChange={(open) => { if (!open) closeLeadView(); }} lead={activeViewingLead} onEditLead={(lead) => { setEditingLead(lead); setIsAddModalOpen(true); }} onDeleteLead={(lead) => setDeleteConfirmData({ open: true, lead, isBulk: false })} onStatusChange={handleQuickStatusChange} onCounsellorChange={handleQuickCounsellorChange} onTransferLead={handleTransferLead} onAcademicChange={handleQuickAcademicChange} onUnitChange={handleQuickUnitChange} onMaskChange={handleQuickMaskChange} onAddFollowUp={handleLogInteraction} onAddNote={(leadId, noteText) => { addNote(leadId, noteText, currentRole.name); addToast({ title: "Note Added", description: "Internal note saved.", type: "info" }); }} onQuickContact={handleQuickContact} onViewRelatedLead={openLeadView} onRefresh={refreshLeads} canDelete={currentRole.permissions.canDeleteLeads} canAssignCounsellor={currentRole.permissions.canAssignCounsellor} allLeads={leads} />
         <QuickContactModal open={contactModalData.open} onOpenChange={(val) => setContactModalData((prev) => ({ ...prev, open: val }))} lead={contactModalData.lead} type={contactModalData.type} onLogInteraction={handleLogInteraction} />
         <DeleteConfirmDialog open={deleteConfirmData.open} onOpenChange={(val) => setDeleteConfirmData((prev) => ({ ...prev, open: val }))} targetLead={deleteConfirmData.lead} isBulk={deleteConfirmData.isBulk} count={selectedIds.length} onConfirm={handleDeleteLeadConfirm} />
       </>
@@ -1363,6 +1375,7 @@ export function CRMPage({ embedded = false }) {
         }}
         onQuickContact={handleQuickContact}
         onViewRelatedLead={openLeadView}
+        onRefresh={refreshLeads}
         canDelete={currentRole.permissions.canDeleteLeads}
         canAssignCounsellor={currentRole.permissions.canAssignCounsellor}
         allLeads={leads}
