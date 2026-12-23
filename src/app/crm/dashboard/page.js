@@ -137,7 +137,7 @@ export default function CRMDashboardPage() {
   // Fetch dashboard stats scoped to the user's role
   const fetchStats = useCallback(async () => {
     try {
-      const res = await fetch("/api/crm/dashboard");
+      const res = await fetch("/api/crm/dashboard", { cache: "no-store" });
       const data = await res.json();
       if (data.success) setStats(data.stats);
     } catch (e) {
@@ -149,7 +149,31 @@ export default function CRMDashboardPage() {
   }, []);
 
   useEffect(() => {
-    fetchStats();
+    const initialTimer = setTimeout(() => {
+      fetchStats();
+    }, 0);
+
+    const intervalId = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        fetchStats();
+      }
+    }, 10000);
+
+    const handleFocus = () => {
+      if (document.visibilityState === "visible") {
+        fetchStats();
+      }
+    };
+
+    window.addEventListener("focus", handleFocus);
+    document.addEventListener("visibilitychange", handleFocus);
+
+    return () => {
+      clearTimeout(initialTimer);
+      clearInterval(intervalId);
+      window.removeEventListener("focus", handleFocus);
+      document.removeEventListener("visibilitychange", handleFocus);
+    };
   }, [fetchStats]);
 
   const handleRefresh = () => {

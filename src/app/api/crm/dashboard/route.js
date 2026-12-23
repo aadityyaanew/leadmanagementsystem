@@ -56,26 +56,36 @@ export async function GET(request) {
       const unitNames = unitRows.map((u) => u.name);
 
       let counsellorNames = [];
+      let counsellorIds = [];
       if (unitIds.length > 0) {
         const [counsellorRows] = await db.query(
-          `SELECT name FROM users WHERE unit_id IN (${unitIds.map(() => "?").join(", ")}) AND role = 'Counsellor'`,
+          `SELECT id, name FROM users WHERE unit_id IN (${unitIds.map(() => "?").join(", ")}) AND role IN ('Counsellor', 'UnitHead')`,
           unitIds
         );
         counsellorNames = counsellorRows.map((r) => r.name);
+        counsellorIds = counsellorRows.map((r) => r.id);
       }
 
       const orConditions = [];
+      // Leads assigned directly to the Unit Head themselves
+      orConditions.push("(counsellor_id = ? OR LOWER(TRIM(counsellor)) = LOWER(TRIM(?)))");
+      params.push(userId || 0, userName || "");
+
       if (counsellorNames.length > 0) {
         const ph = counsellorNames.map(() => "?").join(", ");
         orConditions.push(`counsellor IN (${ph})`);
         params.push(...counsellorNames);
       }
+      if (counsellorIds.length > 0) {
+        const ph = counsellorIds.map(() => "?").join(", ");
+        orConditions.push(`counsellor_id IN (${ph})`);
+        params.push(...counsellorIds);
+      }
+      // All leads belonging to their unit (assigned or unassigned)
       if (unitIds.length > 0) {
         const idPh = unitIds.map(() => "?").join(", ");
         const namePh = unitNames.map(() => "?").join(", ");
-        orConditions.push(
-          `((unit_id IN (${idPh}) OR center IN (${namePh})) AND (counsellor IS NULL OR counsellor = '' OR counsellor = 'Unassigned'))`
-        );
+        orConditions.push(`(unit_id IN (${idPh}) OR center IN (${namePh}))`);
         params.push(...unitIds, ...unitNames);
       }
 
@@ -85,9 +95,9 @@ export async function GET(request) {
         return NextResponse.json({ success: true, stats: emptyStats() });
       }
     } else if (role === "Counsellor") {
-      // Only their own assigned leads
-      whereClause = "WHERE counsellor = ?";
-      params = [userName];
+      // Only their own assigned leads (match by ID or normalized name)
+      whereClause = "WHERE (counsellor_id = ? OR LOWER(TRIM(counsellor)) = LOWER(TRIM(?)))";
+      params = [userId || 0, userName || ""];
     }
 
     // Aggregate query

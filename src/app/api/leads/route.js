@@ -124,9 +124,9 @@ export async function GET(request) {
         return NextResponse.json({ success: true, leads: [] });
       }
     } else if (role === "Counsellor") {
-      // Counselor lead access: strictly their own bucket only
-      whereClause = "WHERE counsellor = ?";
-      params = [userName];
+      // Counselor lead access: strictly their own bucket only (by ID or normalized name)
+      whereClause = "WHERE (counsellor_id = ? OR LOWER(TRIM(counsellor)) = LOWER(TRIM(?)))";
+      params = [userId || 0, userName || ""];
     } else {
       return NextResponse.json({ success: false, error: "Forbidden role" }, { status: 403 });
     }

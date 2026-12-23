@@ -36,25 +36,30 @@ export async function GET(request) {
     } else if (role === "UnitHead") {
       if (unit_id) {
         const [counsellorRows] = await db.query(
-          "SELECT name FROM users WHERE unit_id = ? AND role = 'Counsellor' AND is_active = 1",
+          "SELECT id, name FROM users WHERE unit_id = ? AND role IN ('Counsellor', 'UnitHead') AND is_active = 1",
           [unit_id]
         );
-        if (counsellorRows.length > 0) {
-          const names = counsellorRows.map((r) => r.name);
-          const placeholders = names.map(() => "?").join(", ");
-          whereClause = `WHERE counsellor IN (${placeholders})`;
-          params = names;
-        } else {
-          return NextResponse.json({ success: true, stats: {} });
+        const names = counsellorRows.map((r) => r.name);
+        const ids = counsellorRows.map((r) => r.id);
+        const orParts = ["(counsellor_id = ? OR LOWER(TRIM(counsellor)) = LOWER(TRIM(?)))", "unit_id = ?"];
+        params = [session.id || 0, userName || "", unit_id];
+        if (names.length > 0) {
+          orParts.push(`counsellor IN (${names.map(() => "?").join(", ")})`);
+          params.push(...names);
         }
+        if (ids.length > 0) {
+          orParts.push(`counsellor_id IN (${ids.map(() => "?").join(", ")})`);
+          params.push(...ids);
+        }
+        whereClause = `WHERE (${orParts.join(" OR ")})`;
       } else {
-        whereClause = "WHERE counsellor = ?";
-        params = [userName];
+        whereClause = "WHERE (counsellor_id = ? OR LOWER(TRIM(counsellor)) = LOWER(TRIM(?)))";
+        params = [session.id || 0, userName || ""];
       }
     } else {
       // Counsellors don't access this page, but just in case
-      whereClause = "WHERE counsellor = ?";
-      params = [userName];
+      whereClause = "WHERE (counsellor_id = ? OR LOWER(TRIM(counsellor)) = LOWER(TRIM(?)))";
+      params = [session.id || 0, userName || ""];
     }
 
     const [rows] = await db.query(
