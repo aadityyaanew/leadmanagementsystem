@@ -5,8 +5,6 @@ import { SESSION_COOKIE, parseSessionCookie, getRoleLabel } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
-const DEDUPE_WINDOW_MS = 5 * 60 * 1000; // 5 minutes per viewer per lead
-
 async function getSessionFromRequest(request) {
   let cookieVal = request.cookies?.get?.(SESSION_COOKIE)?.value;
   if (!cookieVal) {
@@ -71,17 +69,6 @@ export async function POST(request) {
     const positionLabel = getRoleLabel(session.role) || session.role || "User";
     const actorLabel = `${viewerName} (${positionLabel})`;
     const nowMs = Date.now();
-
-    const recentlyLogged = timeline.some((ev) => {
-      if (!ev || ev.event !== "Lead Viewed") return false;
-      if (ev.actor !== actorLabel) return false;
-      const evMs = new Date(ev.date || 0).getTime();
-      return !Number.isNaN(evMs) && nowMs - evMs < DEDUPE_WINDOW_MS;
-    });
-
-    if (recentlyLogged) {
-      return NextResponse.json({ success: true, logged: false, deduped: true });
-    }
 
     const viewEvent = {
       date: new Date(nowMs).toISOString(),
