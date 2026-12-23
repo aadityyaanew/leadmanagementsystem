@@ -244,7 +244,7 @@ export function TableToolbar({
               <span>Upload CSV</span>
               <input
                 type="file"
-                accept=".csv"
+                accept=".csv,.xlsx,.xls"
                 className="hidden"
                 onChange={(e) => {
                   if (e.target.files?.[0] && onImportCSV) {
