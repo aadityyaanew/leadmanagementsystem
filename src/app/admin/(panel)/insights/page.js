@@ -19,6 +19,7 @@ import {
   Link2,
 } from "lucide-react";
 import { formatDate } from "@/lib/utils";
+import UtmGeneratorCard from "@/components/admin/UtmGeneratorCard";
 
 const RANGES = [
   { key: "today", label: "Today" },
@@ -61,6 +62,7 @@ function DeviceIcon({ name = "" }) {
 }
 
 export default function AdminInsightsPage() {
+  const [activeTab, setActiveTab] = useState("analytics");
   const [range, setRange] = useState("30d");
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -155,38 +157,74 @@ export default function AdminInsightsPage() {
 
         <div className="flex items-center gap-2 flex-wrap">
           <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-2xs">
-            {RANGES.map((r) => (
+            <button
+              type="button"
+              onClick={() => setActiveTab("analytics")}
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                activeTab === "analytics"
+                  ? "bg-[#8B1E1E] text-white"
+                  : "text-slate-600 hover:bg-slate-100"
+              }`}
+            >
+              <TrendingUp className="h-3 w-3" />
+              <span>Analytics</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("utm")}
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                activeTab === "utm"
+                  ? "bg-[#8B1E1E] text-white"
+                  : "text-slate-600 hover:bg-slate-100"
+              }`}
+            >
+              <Link2 className="h-3 w-3" />
+              <span>UTM Generator</span>
+            </button>
+          </div>
+
+          {activeTab === "analytics" && (
+            <>
+              <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-2xs">
+                {RANGES.map((r) => (
+                  <button
+                    key={r.key}
+                    type="button"
+                    onClick={() => {
+                      setLoading(true);
+                      setRange(r.key);
+                    }}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                      range === r.key
+                        ? "bg-[#8B1E1E] text-white"
+                        : "text-slate-600 hover:bg-slate-100"
+                    }`}
+                  >
+                    {r.label}
+                  </button>
+                ))}
+              </div>
+
               <button
-                key={r.key}
                 type="button"
                 onClick={() => {
                   setLoading(true);
-                  setRange(r.key);
+                  loadInsights(range);
                 }}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
-                  range === r.key
-                    ? "bg-[#8B1E1E] text-white"
-                    : "text-slate-600 hover:bg-slate-100"
-                }`}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
               >
-                {r.label}
+                <RefreshCw className="h-3.5 w-3.5" />
+                Refresh
               </button>
-            ))}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              setLoading(true);
-              loadInsights(range);
-            }}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-            Refresh
-          </button>
+            </>
+          )}
         </div>
       </div>
+
+      {activeTab === "utm" ? (
+        <UtmGeneratorCard />
+      ) : (
+        <>
 
       {error && (
         <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700 flex items-center gap-2">
@@ -672,6 +710,8 @@ export default function AdminInsightsPage() {
               </div>
             )}
           </div>
+        </>
+      )}
         </>
       )}
     </div>
